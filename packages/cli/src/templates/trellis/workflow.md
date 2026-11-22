@@ -8,7 +8,7 @@
 2. **Specs injected, not remembered** — guidelines are injected via hook/skill, not recalled from memory
 3. **Persist everything** — research, decisions, and lessons all go to files; conversations get compacted, files don't
 4. **Incremental development** — one task at a time
-5. **Capture learnings** — after each task, review and write new knowledge back to spec
+5. **Record rules on request** — only when the user asks, record project-wide rules in `.trellis/spec/spec.md` or repeatable procedures in a project skill; do not auto-review or update spec after each task
 
 ---
 
@@ -44,11 +44,12 @@ python3 ./.trellis/scripts/task.py archive <name>        # move to archive/{year
 python3 ./.trellis/scripts/task.py list [--mine] [--status <s>]
 python3 ./.trellis/scripts/task.py list-archive
 
-# Code-spec context (injected into implement/check agents via JSONL).
+# Optional task reference context (injected into implement/check agents via JSONL).
 # `implement.jsonl` / `check.jsonl` are seeded (empty) on `task create` for sub-agent-capable
-# platforms; the AI curates real spec + research entries during planning. `validate` fails
-# and `start` refuses while a seeded manifest is still empty — sub-agents would run with
-# zero spec context. Pass `start --allow-empty-context` when that is intentional.
+# platforms. Use them only for optional task reference files (such as `{TASK_DIR}/research/*.md`),
+# not `.trellis/spec/spec.md` (already loaded at session start). Empty manifests are allowed when
+# `{TASK_DIR}/research/` has no files; when `research/` contains files, `validate` fails and
+# `start` refuses while `implement.jsonl` is still empty. Pass `start --allow-empty-context` to bypass.
 python3 ./.trellis/scripts/task.py add-context <name> <action> <file> <reason>
 python3 ./.trellis/scripts/task.py list-context <name> [action]
 python3 ./.trellis/scripts/task.py validate <name>
@@ -85,7 +86,7 @@ python3 ./.trellis/scripts/add_session.py --title "Title" --commit "hash" --summ
 
 ```bash
 python3 ./.trellis/scripts/get_context.py                            # full session runtime
-python3 ./.trellis/scripts/get_context.py --mode packages            # available packages + spec layers
+python3 ./.trellis/scripts/get_context.py --mode packages            # configured packages + project spec path
 python3 ./.trellis/scripts/get_context.py --mode phase --step <X.Y>  # detailed guide for a workflow step
 ```
 
@@ -133,8 +134,8 @@ python3 ./.trellis/scripts/get_context.py --mode phase --step <X.Y>  # detailed 
       matching phase's `[required · once]` walkthrough steps for sync
     - Run `trellis update` after editing to push the new bodies to
       downstream user projects (block-level managed replacement)
-    - Full runtime contract:
-      .trellis/spec/cli/backend/workflow-state-contract.md
+    - Runtime parser and project rules:
+      .trellis/scripts/inject-workflow-state.py and .trellis/spec/spec.md
 -->
 
 ## Phase Index
@@ -142,7 +143,7 @@ python3 ./.trellis/scripts/get_context.py --mode phase --step <X.Y>  # detailed 
 ```
 Phase 1: Plan    → classify, get task-creation consent, then write planning artifacts
 Phase 2: Execute → implement only after task status is in_progress
-Phase 3: Finish  → verify, update spec, commit, and wrap up
+Phase 3: Finish  → verify, commit, and wrap up
 ```
 
 ### Request Triage
@@ -156,7 +157,7 @@ Phase 3: Finish  → verify, update spec, commit, and wrap up
 - `prd.md` — requirements, constraints, and acceptance criteria. Do not put technical design or execution checklists here.
 - `design.md` — technical design for complex tasks: boundaries, contracts, data flow, tradeoffs, compatibility, rollout / rollback shape.
 - `implement.md` — execution plan for complex tasks: ordered checklist, validation commands, review gates, and rollback points.
-- `implement.jsonl` / `check.jsonl` — spec and research manifests for sub-agent context. They do not replace `implement.md`.
+- `implement.jsonl` / `check.jsonl` — optional task reference manifests (such as `research/*.md`) for sub-agent context; do not list `.trellis/spec/spec.md`, and empty manifests are allowed when `research/` has no files. They do not replace `implement.md`.
 - Lightweight tasks may be PRD-only. Complex tasks must have `prd.md`, `design.md`, and `implement.md` before `task.py start`.
 
 ### Parent / Child Task Trees
@@ -187,7 +188,7 @@ Preserve existing task fields and artifacts. If the correct status cannot be det
 - 1.0 Create task `[required · once]` (only after task-creation consent)
 - 1.1 Requirement exploration `[required · repeatable]` (`prd.md`; complex tasks also need `design.md` + `implement.md`)
 - 1.2 Research `[optional · repeatable]`
-- 1.3 Configure context `[required · once]` — Claude Code, Cursor, OpenCode, Codex, Kiro, Gemini, Qoder, CodeBuddy, Copilot, Droid, Pi, Oh My Pi, ZCode, Snow, Reasonix, Grok, Kimi Code (sub-agent-dispatch platforms only; inline platforms skip)
+- 1.3 Configure context `[optional · once]` — Claude Code, Cursor, OpenCode, Codex, Kiro, Gemini, Qoder, CodeBuddy, Copilot, Droid, Pi, Oh My Pi, ZCode, Snow, Reasonix, Grok, Kimi Code (sub-agent-dispatch platforms only; required when `research/` has files; inline platforms skip)
 - 1.4 Activate task `[required · once]` (review gate, then `task.py start`; status → in_progress)
 - 1.5 Completion criteria
 
@@ -197,7 +198,7 @@ Preserve existing task fields and artifacts. If the correct status cannot be det
 Load `trellis-brainstorm`; stay in planning.
 Lightweight: `prd.md` can be enough. Complex: finish `prd.md`, `design.md`, and `implement.md`; ask for review before `task.py start`.
 Multi-deliverable scope: consider a parent task plus independently verifiable child tasks; dependencies must be written in child artifacts, not implied by tree position.
-Sub-agent mode: curate `implement.jsonl` and `check.jsonl` as spec/research manifests before start.
+Sub-agent mode: `implement.jsonl` / `check.jsonl` are for optional task reference files (such as `research/*.md`), not `.trellis/spec/spec.md`. Empty manifests are allowed when `research/` has no files; if `research/` has files, register needed references in `implement.jsonl` (and `check.jsonl` if needed) before start.
 [/workflow-state:planning]
 
 <!-- Per-turn breadcrumb: shown throughout Phase 1 when codex.dispatch_mode=inline.
@@ -378,42 +379,35 @@ Do the research in the main session directly and write findings into `{TASK_DIR}
 **Research artifact conventions**:
 - One file per research topic (e.g. `research/auth-library-comparison.md`)
 - Record third-party library usage examples, API references, version constraints in files
-- Note relevant spec file paths you discovered for later reference
+- Keep research notes self-contained under `{TASK_DIR}/research/` so they can be registered in `implement.jsonl` (and `check.jsonl` if needed) for sub-agents
 
 Brainstorm and research can interleave freely — pause to research a technical question, then return to talk with the user.
 
 **Key principle**: Research output must be written to files, not left only in the chat. Conversations get compacted; files don't.
 
-#### 1.3 Configure context `[required · once]`
+#### 1.3 Configure context `[optional · once]`
 
 [Claude Code, Cursor, OpenCode, codex-sub-agent, Kiro, Gemini, Qoder, CodeBuddy, Copilot, Droid, Pi, Oh My Pi, ZCode, Snow, Reasonix, Trae, Grok, Kimi Code]
 
-Curate `implement.jsonl` and `check.jsonl` so the Phase 2 sub-agents get the right spec/research context. These files were seeded on `task create` with a single self-describing `_example` line; your job here is to fill in real entries.
+Use `implement.jsonl` and `check.jsonl` only for optional task reference files (such as `{TASK_DIR}/research/*.md`) that Phase 2 sub-agents need to read. These files are created empty on `task create`.
 
 **Location**: `{TASK_DIR}/implement.jsonl` and `{TASK_DIR}/check.jsonl` (already exist).
 
 **Format**: one JSON object per line — `{"file": "<path>", "reason": "<why>"}`. Paths are repo-root relative.
 
 **What to put in**:
-- **Research files** — `{TASK_DIR}/research/*.md` that the sub-agent will need to consult. `.trellis/spec/spec.md` is already read at session start; do not list it here.
+- **Task reference files** — `{TASK_DIR}/research/*.md` or other task-specific reference docs that the sub-agent needs to consult.
 
 **What NOT to put in**:
+- `.trellis/spec/spec.md` — session start already loads project-wide rules; do not list it here
 - Code files (`src/**`, `packages/**/*.ts`, etc.) — those are read by the sub-agent during implementation, not pre-registered here
 - Files you're about to modify — same reason
 
 **Split between the two files**:
-- `implement.jsonl` → specs + research the implement sub-agent needs to write code correctly
-- `check.jsonl` → specs for the check sub-agent (quality guidelines, check conventions, same research if needed)
+- `implement.jsonl` → optional task reference files (such as `{TASK_DIR}/research/*.md`) the implement sub-agent needs while coding
+- `check.jsonl` → optional task reference files the check sub-agent also needs to verify against (may remain empty)
 
-These manifests do not replace `implement.md`. `implement.md` is the human-readable execution plan for a complex task; jsonl files only list context files to inject or load.
-
-**How to discover relevant specs**:
-
-```bash
-python3 ./.trellis/scripts/get_context.py --mode packages
-```
-
-Lists every package + its spec layers with paths. Pick the entries that match this task's domain.
+These manifests do not replace `implement.md`. `implement.md` is the human-readable execution plan for a complex task; jsonl files only list extra reference files to inject or load.
 
 **How to append entries**:
 
@@ -424,11 +418,13 @@ python3 ./.trellis/scripts/task.py add-context "$TASK_DIR" implement "<path>" "<
 python3 ./.trellis/scripts/task.py add-context "$TASK_DIR" check "<path>" "<reason>"
 ```
 
-Delete the seed `_example` line once real entries exist (optional — it's skipped automatically by consumers).
+If an older task still has a legacy `_example` placeholder row, delete it (`task.py validate` rejects `_example` rows).
 
-Ready gate: both `implement.jsonl` and `check.jsonl` must contain at least one real `{"file": "...", "reason": "..."}` entry before `task.py start`. The seed `_example` row alone is not ready.
+**Ready gate**:
+- When `{TASK_DIR}/research/` does not exist or contains no non-hidden files, empty `implement.jsonl` and `check.jsonl` are allowed.
+- When `{TASK_DIR}/research/` contains files, `implement.jsonl` must contain at least one real `{"file": "...", "reason": "..."}` entry before `task.py start` (or pass `task.py start --allow-empty-context` to bypass intentionally).
 
-Skip this step only when both files already have real curated entries.
+Skip this step when `{TASK_DIR}/research/` has no files and there are no extra task reference files to mount, or when the needed references are already registered.
 
 [/Claude Code, Cursor, OpenCode, codex-sub-agent, Kiro, Gemini, Qoder, CodeBuddy, Copilot, Droid, Pi, Oh My Pi, ZCode, Snow, Reasonix, Trae, Grok, Kimi Code]
 
@@ -446,7 +442,7 @@ After artifact review, flip the task status to `in_progress`:
 python3 ./.trellis/scripts/task.py start <task-dir>
 ```
 
-For lightweight tasks, `prd.md` can be enough. For complex tasks, `prd.md`, `design.md`, and `implement.md` must exist and be reviewed before start. On sub-agent-dispatch platforms, `implement.jsonl` and `check.jsonl` must both have real curated entries before start. Runtime consumers tolerate missing or seed-only manifests for compatibility, but that tolerance is not a planning-ready state.
+For lightweight tasks, `prd.md` can be enough. For complex tasks, `prd.md`, `design.md`, and `implement.md` must exist and be reviewed before start. On sub-agent-dispatch platforms, `implement.jsonl` and `check.jsonl` are only for optional task reference files (such as `research/*.md`, not `.trellis/spec/spec.md`): empty manifests are allowed when `{TASK_DIR}/research/` has no files, while tasks with files in `research/` must mount them in `implement.jsonl` before start (or pass `--allow-empty-context` intentionally).
 
 After this command succeeds, the breadcrumb auto-switches to `[workflow-state:in_progress]`. Before any code, print the stage plan. If there is only one stage, or the user already said to just do the work, implement directly. Otherwise ask whether to run every remaining stage in one pass or stop after each stage, and wait for the answer.
 
@@ -465,7 +461,7 @@ If `task.py start` errors with a session-identity message (no context key from h
 
 [Claude Code, Cursor, OpenCode, codex-sub-agent, Kiro, Gemini, Qoder, CodeBuddy, Copilot, Droid, Pi, Oh My Pi, ZCode, Snow, Reasonix, Trae, Grok, Kimi Code]
 
-| `implement.jsonl` and `check.jsonl` each contain at least one real curated entry (seed row does not count) | ✅ |
+| When `{TASK_DIR}/research/` has files, `implement.jsonl` registers the needed task references (empty manifests allowed when `research/` has no files; do not list `.trellis/spec/spec.md`) | ✅ |
 
 [/Claude Code, Cursor, OpenCode, codex-sub-agent, Kiro, Gemini, Qoder, CodeBuddy, Copilot, Droid, Pi, Oh My Pi, ZCode, Snow, Reasonix, Trae, Grok, Kimi Code]
 
@@ -502,7 +498,7 @@ Spawn the implement sub-agent:
 - **Dispatch prompt guard**: The prompt MUST start with `Active task: <task path>`, then tell the spawned agent it is already the `trellis-implement` sub-agent and must implement directly, not spawn another `trellis-implement` / `trellis-check`.
 
 The platform hook/plugin auto-handles:
-- Reads `implement.jsonl` and injects referenced spec/research files into the agent prompt
+- Reads `implement.jsonl` and injects any referenced task reference/research files into the agent prompt
 - Injects `prd.md`, `design.md` if present, and `implement.md` if present
 - For Codex, `SubagentStart` supplies native context injection; the agent profile keeps child-side loading as the fallback
 
@@ -518,7 +514,7 @@ Spawn the implement sub-agent:
 
 The pull-based sub-agent definition auto-handles the context load requirement:
 - Resolves the active task with `task.py current --source`, then reads `prd.md`, `design.md` if present, and `implement.md` if present
-- Reads `implement.jsonl` and requires the agent to load each referenced spec/research file before coding
+- Reads `implement.jsonl` and requires the agent to load any referenced task reference/research file before coding
 
 [/Gemini, Qoder, Copilot, Reasonix, Trae, Grok, Kimi Code]
 
@@ -531,7 +527,7 @@ Spawn the implement sub-agent:
 - **Dispatch prompt guard**: Tell the spawned agent it is already the `trellis-implement` sub-agent and must implement directly, not spawn another `trellis-implement` / `trellis-check`.
 
 The platform prelude auto-handles the context load requirement:
-- Reads `implement.jsonl` and injects referenced spec/research files into the agent prompt
+- Reads `implement.jsonl` and injects any referenced task reference/research files into the agent prompt
 - Injects `prd.md`, `design.md` if present, and `implement.md` if present
 
 [/Kiro]
@@ -705,7 +701,8 @@ Supported events: `after_create / after_start / after_finish / after_archive`. N
 
 ### Full contract
 
-For the workflow state machine's runtime contract, the locations of all status writers, pseudo-statuses (`no_task` / `stale_<source_type>`), the hook reachability matrix, and other deep details, see:
+For the workflow state machine's runtime behavior, status writers, pseudo-statuses (`no_task` / `task_error`), and project-wide rules, see:
 
-- `.trellis/spec/cli/backend/workflow-state-contract.md` — runtime contract + writer table + test invariants
+- `.trellis/spec/spec.md` — project-wide rules (the single spec file, loaded at session start)
 - `.trellis/scripts/inject-workflow-state.py` — actual parser (reads workflow.md only, no embedded text)
+- `.trellis/scripts/task.py` and `.trellis/scripts/common/active_task.py` — status writers and session pointer resolution

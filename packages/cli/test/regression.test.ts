@@ -7078,7 +7078,7 @@ print(len(entries))
     expect(result.trim()).toBe("0");
   });
 
-  it("[#573] task.py validate fails for a freshly created task until manifests are curated", () => {
+  it("[#573] task.py validate allows empty manifests until research/ has files", () => {
     setupTaskRepo();
     fs.mkdirSync(path.join(tmpDir, ".claude"), { recursive: true });
     const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
@@ -7091,18 +7091,36 @@ print(len(entries))
       .find((d) => d.includes("seed-only-task"));
     expect(taskDir).toBeDefined();
     const relTaskDir = path.posix.join(".trellis", "tasks", taskDir as string);
+    const absTaskDir = path.join(tmpDir, ".trellis", "tasks", taskDir as string);
 
-    const result = spawnSync(
+    // Without research/ files, empty manifests are valid (spec.md is already
+    // loaded at session start).
+    const emptyResult = spawnSync(
       pythonCmd,
       [taskScriptPath, "validate", relTaskDir],
       { cwd: tmpDir, encoding: "utf-8" },
     );
-    // Seed-only manifests used to pass with a green "✓ (0 entries)", so
-    // sub-agents silently ran with zero spec context (#573).
-    expect(result.status).toBe(1);
-    expect(result.stdout).toContain("0 curated entries");
-    expect(result.stdout).toContain("add-context");
-    expect(result.stdout).toContain("--allow-empty-context");
+    expect(emptyResult.status).toBe(0);
+    expect(emptyResult.stdout).toContain("All validations passed");
+
+    // Once research/ contains a non-hidden file, an empty implement.jsonl fails
+    // validation so research notes are not silently skipped.
+    fs.mkdirSync(path.join(absTaskDir, "research"), { recursive: true });
+    fs.writeFileSync(
+      path.join(absTaskDir, "research", "notes.md"),
+      "# Notes\n",
+      "utf-8",
+    );
+    const researchResult = spawnSync(
+      pythonCmd,
+      [taskScriptPath, "validate", relTaskDir],
+      { cwd: tmpDir, encoding: "utf-8" },
+    );
+    expect(researchResult.status).toBe(1);
+    expect(researchResult.stdout).toContain("0 curated entries");
+    expect(researchResult.stdout).toContain("research/");
+    expect(researchResult.stdout).toContain("add-context");
+    expect(researchResult.stdout).toContain("--allow-empty-context");
   });
 
   describe("[validation-preflight] task.py validate vs PR preflight contract", () => {
@@ -7111,14 +7129,13 @@ print(len(entries))
     // then trips PR preflight's `_example` scaffolding rule.
     const placeholderRow =
       '{"_example": "Fill with {\\"file\\": \\"<path>\\", \\"reason\\": \\"<why>\\"}."}\n';
-    // Curated row for the manifest not under test: an empty manifest is
-    // itself an error since #573, which would obscure the count under test.
     const curatedRow =
       '{"file":".trellis/spec/guides/index.md","reason":"guideline"}\n';
 
     function validateWith(
       implementContent: string,
       checkContent: string,
+      researchFiles: Record<string, string> = {},
     ): ReturnType<typeof spawnSync> {
       setupTaskRepo();
       const taskDir = path.join(tmpDir, ".trellis", "tasks", "issue-106");
@@ -7132,6 +7149,11 @@ print(len(entries))
         checkContent,
         "utf-8",
       );
+      for (const [relPath, content] of Object.entries(researchFiles)) {
+        const dest = path.join(taskDir, "research", relPath);
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.writeFileSync(dest, content, "utf-8");
+      }
       const taskScriptPath = path.join(tmpDir, ".trellis", "scripts", "task.py");
       return spawnSync(
         pythonCmd,
@@ -7166,17 +7188,36 @@ print(len(entries))
       expect(result.stdout).toContain("Validation failed (1 errors)");
     });
 
-    it("[#573] fails for empty manifests instead of passing them silently", () => {
-      const result = validateWith("", "");
+    it("allows empty manifests when research/ is absent or only has hidden files", () => {
+      const absentResult = validateWith("", "");
+      expect(absentResult.status).toBe(0);
+      expect(absentResult.stdout).toContain("implement.jsonl: ✓ (0 entries)");
+      expect(absentResult.stdout).toContain("check.jsonl: ✓ (0 entries)");
+      expect(absentResult.stdout).toContain("All validations passed");
+
+      const hiddenOnlyResult = validateWith("", "", {
+        ".gitkeep": "",
+        ".hidden-dir/ignored.md": "ignored\n",
+      });
+      expect(hiddenOnlyResult.status).toBe(0);
+      expect(hiddenOnlyResult.stdout).toContain("All validations passed");
+    });
+
+    it("[#573] fails empty implement.jsonl when research/ contains non-hidden files", () => {
+      const result = validateWith("", "", { "api-notes.md": "# API\n" });
       expect(result.status).toBe(1);
       expect(result.stdout).toContain(
-        "implement.jsonl: ✗ (0 curated entries — sub-agents would get zero spec context)",
+        "implement.jsonl: ✗ (0 curated entries — research/ has 1 file(s) not mounted)",
       );
-      expect(result.stdout).toContain(
-        "check.jsonl: ✗ (0 curated entries — sub-agents would get zero spec context)",
-      );
+      expect(result.stdout).toContain("check.jsonl: ✓ (0 entries)");
       expect(result.stdout).toContain("add-context <task> implement");
       expect(result.stdout).toContain("--allow-empty-context");
+    });
+
+    it("allows empty check.jsonl when research/ has files and implement.jsonl is curated", () => {
+      const result = validateWith(curatedRow, "", { "api-notes.md": "# API\n" });
+      expect(result.status).toBe(0);
+      expect(result.stdout).toContain("All validations passed");
     });
 
     it("passes for curated entries pointing at real files", () => {
@@ -7274,7 +7315,7 @@ print(len(entries))
     });
   });
 
-  describe("[#573] task.py start seed-only context gate", () => {
+  describe("[#573] task.py start empty-context gate (research-conditional)", () => {
     const curatedRow =
       '{"file":".trellis/spec/guides/index.md","reason":"guideline"}\n';
 
@@ -7285,6 +7326,15 @@ print(len(entries))
       }
       if (check !== null) {
         fs.writeFileSync(path.join(taskDir, "check.jsonl"), check, "utf-8");
+      }
+    }
+
+    function writeResearchFiles(files: Record<string, string>): void {
+      const taskDir = path.join(tmpDir, ".trellis", "tasks", "issue-106");
+      for (const [relPath, content] of Object.entries(files)) {
+        const dest = path.join(taskDir, "research", relPath);
+        fs.mkdirSync(path.dirname(dest), { recursive: true });
+        fs.writeFileSync(dest, content, "utf-8");
       }
     }
 
@@ -7303,29 +7353,57 @@ print(len(entries))
       );
     }
 
-    it("blocks start when seeded manifests have zero curated entries", () => {
+    it("allows start when manifests are empty and research/ does not exist", () => {
       setupTaskRepo();
       writeManifests("", "");
       const r = runStart();
+      expect(r.status).toBe(0);
+      expect(r.stdout).toContain("Current task set to");
+    });
+
+    it("allows start when research/ is empty or contains only hidden files", () => {
+      setupTaskRepo();
+      writeManifests("", "");
+      fs.mkdirSync(
+        path.join(tmpDir, ".trellis", "tasks", "issue-106", "research"),
+        { recursive: true },
+      );
+      writeResearchFiles({
+        ".gitkeep": "",
+        ".DS_Store": "",
+        ".hidden-dir/note.md": "hidden\n",
+      });
+      const r = runStart();
+      expect(r.status).toBe(0);
+      expect(r.stdout).toContain("Current task set to");
+    });
+
+    it("blocks start when research/ has non-hidden files and implement.jsonl is empty", () => {
+      setupTaskRepo();
+      writeManifests("", "");
+      writeResearchFiles({ "auth-options.md": "# Auth research\n" });
+      const r = runStart();
       expect(r.status).toBe(1);
-      expect(r.stdout).toContain("no curated entries");
+      expect(r.stdout).toContain("implement.jsonl has no curated entries");
+      expect(r.stdout).toContain("research/");
       expect(r.stdout).toContain("add-context");
       expect(r.stdout).toContain("--allow-empty-context");
       expect(r.stdout).not.toContain("Current task set to");
     });
 
-    it("names only the manifest that is actually empty", () => {
+    it("allows start when research/ has files, implement.jsonl is curated, and check.jsonl is empty", () => {
       setupTaskRepo();
       writeManifests(curatedRow, "");
+      writeResearchFiles({ "nested/api.md": "# API\n" });
       const r = runStart();
-      expect(r.status).toBe(1);
-      expect(r.stdout).toContain("check.jsonl has no curated entries");
-      expect(r.stdout).not.toContain("implement.jsonl and check.jsonl");
+      expect(r.status).toBe(0);
+      expect(r.stdout).toContain("Current task set to");
     });
 
-    it("--allow-empty-context bypasses the gate", () => {
+    it("--allow-empty-context bypasses the gate when research/ has files", () => {
       setupTaskRepo();
       writeManifests("", "");
+      writeResearchFiles({ "auth-options.md": "# Auth research\n" });
       const r = runStart("--allow-empty-context");
       expect(r.status).toBe(0);
       expect(r.stdout).toContain("Current task set to");
@@ -7335,6 +7413,7 @@ print(len(entries))
       // `create` seeds the manifests only on sub-agent-capable platforms;
       // absence means no sub-agent will ever read them.
       setupTaskRepo();
+      writeResearchFiles({ "auth-options.md": "# Auth research\n" });
       const r = runStart();
       expect(r.status).toBe(0);
       expect(r.stdout).toContain("Current task set to");
@@ -7343,6 +7422,7 @@ print(len(entries))
     it("starts normally once both manifests are curated", () => {
       setupTaskRepo();
       writeManifests(curatedRow, curatedRow);
+      writeResearchFiles({ "auth-options.md": "# Auth research\n" });
       const r = runStart();
       expect(r.status).toBe(0);
       expect(r.stdout).toContain("Current task set to");
@@ -7502,7 +7582,7 @@ print(len(entries))
     }
   });
 
-  it("[workflow-state-r2] template workflow.md [workflow-state:planning] mentions artifact gates + required jsonl curation", () => {
+  it("[workflow-state-r2] template workflow.md [workflow-state:planning] mentions artifact gates + research-conditional jsonl contract", () => {
     const wf = templateWorkflowMd();
     const match = wf.match(
       /\[workflow-state:planning\]([\s\S]*?)\[\/workflow-state:planning\]/,
@@ -7514,24 +7594,30 @@ print(len(entries))
       /Complex: finish `prd\.md`, `design\.md`, and `implement\.md`/,
     );
     expect(body).toContain(
-      "curate `implement.jsonl` and `check.jsonl` as spec/research manifests before start",
+      "optional task reference files (such as `research/*.md`), not `.trellis/spec/spec.md`",
+    );
+    expect(body).toContain(
+      "Empty manifests are allowed when `research/` has no files",
     );
   });
 
-  it("[#292] workflow and brainstorm templates treat seed-only jsonl as not planning-ready", () => {
+  it("[#292] workflow and brainstorm templates align single-spec rules and research-conditional jsonl contract", () => {
     const wf = templateWorkflowMd();
-    expect(wf).not.toContain("seed-only manifests are tolerated by consumers");
     expect(wf).not.toContain(
-      "curated when extra spec or research context is needed",
+      "after each task, review and write new knowledge back to spec",
+    );
+    expect(wf).not.toContain("Phase 3: Finish  → verify, update spec, commit");
+    expect(wf).not.toContain(".trellis/spec/cli/backend/workflow-state-contract.md");
+    expect(wf).toContain("Phase 3: Finish  → verify, commit, and wrap up");
+    expect(wf).toContain("only when the user asks, record project-wide rules in `.trellis/spec/spec.md`");
+    expect(wf).toContain(
+      "When `{TASK_DIR}/research/` does not exist or contains no non-hidden files, empty `implement.jsonl` and `check.jsonl` are allowed.",
     );
     expect(wf).toContain(
-      'Ready gate: both `implement.jsonl` and `check.jsonl` must contain at least one real `{"file": "...", "reason": "..."}` entry before `task.py start`.',
+      'When `{TASK_DIR}/research/` contains files, `implement.jsonl` must contain at least one real `{"file": "...", "reason": "..."}` entry before `task.py start`',
     );
     expect(wf).toContain(
-      "Runtime consumers tolerate missing or seed-only manifests for compatibility, but that tolerance is not a planning-ready state.",
-    );
-    expect(wf).toContain(
-      "`implement.jsonl` and `check.jsonl` each contain at least one real curated entry (seed row does not count)",
+      "When `{TASK_DIR}/research/` has files, `implement.jsonl` registers the needed task references (empty manifests allowed when `research/` has no files; do not list `.trellis/spec/spec.md`)",
     );
 
     const templateRoot = path.join(
@@ -7551,7 +7637,10 @@ print(len(entries))
         "utf-8",
       );
       expect(content, relativePath).toContain(
-        "Sub-agent-dispatch tasks have real curated entries in both `implement.jsonl` and `check.jsonl`; seed-only manifests are not ready.",
+        "do not list `.trellis/spec/spec.md`, because session start already reads it",
+      );
+      expect(content, relativePath).toContain(
+        "On sub-agent-dispatch tasks, if `{TASK_DIR}/research/` contains files, `implement.jsonl` has real task reference entries (no legacy `_example` rows; do not list `.trellis/spec/spec.md`; empty manifests are allowed when `research/` has no files).",
       );
     }
   });

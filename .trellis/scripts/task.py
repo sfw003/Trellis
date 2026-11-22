@@ -73,6 +73,7 @@ from common.task_context import (
     cmd_validate,
     cmd_list_context,
     curated_entry_count,
+    list_research_files,
 )
 
 
@@ -191,25 +192,37 @@ def cmd_start(args: argparse.Namespace) -> int:
         print("Hint: Use task name (e.g., 'my-task') or full path (e.g., '.trellis/tasks/01-31-my-task')")
         return 1
 
-    # Context-manifest gate (#573): a seeded-but-uncurated implement/check
-    # manifest means every sub-agent dispatched for this task runs with zero
-    # spec context, and nothing downstream surfaces that to the main session.
-    # An absent manifest is not gated — create seeds the files only on
-    # sub-agent-capable platforms, so absence means no sub-agent reads them.
+    # Context-manifest gate: `.trellis/spec/spec.md` is loaded at session
+    # start, so empty manifests are allowed when `{TASK_DIR}/research/` has no
+    # non-hidden files. When `research/` does contain files, block an empty
+    # `implement.jsonl` so those research notes are not silently skipped by the
+    # implement sub-agent. An absent manifest is never gated (create only seeds
+    # manifests on sub-agent-capable platforms).
     if not getattr(args, "allow_empty_context", False):
-        empty_manifests = [
-            name
-            for name in ("implement.jsonl", "check.jsonl")
-            if curated_entry_count(full_path / name) == 0
-        ]
-        if empty_manifests:
+        research_files = list_research_files(full_path)
+        if research_files and curated_entry_count(full_path / "implement.jsonl") == 0:
+            try:
+                example_path = (
+                    research_files[0]
+                    .resolve()
+                    .relative_to(repo_root.resolve())
+                    .as_posix()
+                )
+            except ValueError:
+                example_path = f"{task_input}/research/{research_files[0].name}"
             print(colored(
-                f"Error: {' and '.join(empty_manifests)} "
-                f"{'has' if len(empty_manifests) == 1 else 'have'} no curated entries",
+                "Error: implement.jsonl has no curated entries, "
+                f"but research/ contains {len(research_files)} file(s)",
                 Colors.RED,
             ))
-            print("Sub-agents (implement/check) would run with zero spec context.")
-            print(f"  Curate:  python3 .trellis/scripts/task.py add-context {task_input} implement <path> \"<why>\"")
+            print(
+                "Mount relevant research files so the implement sub-agent "
+                "receives them (do not list .trellis/spec/spec.md)."
+            )
+            print(
+                f"  Curate:  python3 .trellis/scripts/task.py add-context "
+                f"{task_input} implement {example_path} \"<why>\""
+            )
             print(f"  Verify:  python3 .trellis/scripts/task.py validate {task_input}")
             print("  Intentionally empty? Re-run start with --allow-empty-context")
             return 1
@@ -574,7 +587,7 @@ Examples:
   python3 task.py create "Add login feature" --description "Email + password sign-in" --slug add-login --package cli
   python3 task.py create "Add login feature" --description "Email + password sign-in" --meta linear=ENG-123 --meta epic=auth
   python3 task.py create "Child task" --description "Session cookie handling" --slug child --parent .trellis/tasks/01-21-parent
-  python3 task.py add-context <dir> implement .trellis/spec/cli/backend/auth.md "Auth guidelines"
+  python3 task.py add-context <dir> implement .trellis/tasks/01-21-add-login/research/auth.md "Auth research notes"
   python3 task.py set-branch <dir> task/add-login
   python3 task.py start .trellis/tasks/01-21-add-login
   python3 task.py current --source
@@ -687,7 +700,7 @@ def main() -> int:
     p_start.add_argument(
         "--allow-empty-context",
         action="store_true",
-        help="Start even when implement.jsonl / check.jsonl have no curated entries",
+        help="Start even when research/ has files and implement.jsonl has no curated entries",
     )
 
     # current

@@ -9,9 +9,11 @@ Provides:
 
 Note:
     ``cmd_init_context`` was removed in v0.5.0-beta.12. JSONL context files
-    are created empty at ``task.py create`` time; the AI agent curates real
-    entries during planning when the task needs sub-agent/spec context. See
-    ``.trellis/workflow.md`` for the current planning artifact contract.
+    are created empty at ``task.py create`` time; the AI agent curates entries
+    for optional task reference files (such as ``research/*.md``) during
+    planning. Empty manifests are valid when ``research/`` has no non-hidden
+    files. See ``.trellis/workflow.md`` for the current planning artifact
+    contract.
 
     Older Trellis versions seeded those files with a ``{"_example": ...}``
     placeholder row. ``cmd_validate`` now rejects that row so a task cannot
@@ -152,6 +154,40 @@ def curated_entry_count(jsonl_file: Path) -> int | None:
         if isinstance(data, dict) and (data.get("file") or data.get("path")):
             count += 1
     return count
+
+
+def list_research_files(task_dir: Path) -> list[Path]:
+    """Return non-hidden files under ``{task_dir}/research/``.
+
+    Walks nested directories recursively and ignores any file or directory
+    segment starting with ``"."`` (such as ``.gitkeep`` or ``.DS_Store``).
+    Returns an empty list when ``research/`` does not exist or has no
+    non-hidden files.
+    """
+    research_dir = task_dir / "research"
+    if not research_dir.is_dir():
+        return []
+    files: list[Path] = []
+    try:
+        candidates = sorted(research_dir.rglob("*"))
+    except OSError:
+        return []
+    for candidate in candidates:
+        try:
+            if not candidate.is_file():
+                continue
+            rel_parts = candidate.relative_to(research_dir).parts
+        except (OSError, ValueError):
+            continue
+        if any(part.startswith(".") for part in rel_parts):
+            continue
+        files.append(candidate)
+    return files
+
+
+def has_research_files(task_dir: Path) -> bool:
+    """Return True when ``{task_dir}/research/`` contains any non-hidden file."""
+    return bool(list_research_files(task_dir))
 
 
 def cmd_validate(args: argparse.Namespace) -> int:
@@ -386,20 +422,30 @@ def _validate_jsonl(jsonl_file: Path, repo_root: Path, task_dir: Path | None = N
                 print(f"  {colored(warning_message, Colors.YELLOW)}")
 
     if errors == 0 and real_entries == 0:
-        # Seed-only / empty manifest: sub-agents dispatched for this task
-        # would run with zero spec context (#573). Silent-green here is how
-        # more than half the tasks in the report ended up uncurated.
-        action = file_name.split(".", 1)[0]
-        print(
-            f"  {colored(f'{file_name}: ✗ (0 curated entries — sub-agents would get zero spec context)', Colors.RED)}"
+        # `.trellis/spec/spec.md` is already loaded at session start, so empty
+        # manifests are valid when `{TASK_DIR}/research/` has no non-hidden
+        # files. Only block an empty `implement.jsonl` when `research/` has
+        # files that should be mounted for the implement sub-agent.
+        effective_task_dir = task_dir if task_dir is not None else jsonl_file.parent
+        research_files = (
+            list_research_files(effective_task_dir)
+            if file_name == "implement.jsonl"
+            else []
         )
-        print(
-            f"    Curate it:  python3 .trellis/scripts/task.py add-context <task> {action} <path> \"<why>\""
-        )
-        print(
-            "    Intentionally empty? Bypass at start: task.py start <task> --allow-empty-context"
-        )
-        return 1
+        if research_files:
+            action = file_name.split(".", 1)[0]
+            print(
+                f"  {colored(f'{file_name}: ✗ (0 curated entries — research/ has {len(research_files)} file(s) not mounted)', Colors.RED)}"
+            )
+            print(
+                f"    Curate it:  python3 .trellis/scripts/task.py add-context <task> {action} <path> \"<why>\""
+            )
+            print(
+                "    Intentionally empty? Bypass at start: task.py start <task> --allow-empty-context"
+            )
+            return 1
+        print(f"  {colored(f'{file_name}: ✓ (0 entries)', Colors.GREEN)}")
+        return 0
 
     if errors == 0:
         print(f"  {colored(f'{file_name}: ✓ ({real_entries} entries)', Colors.GREEN)}")
