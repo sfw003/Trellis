@@ -1,22 +1,14 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { DIR_NAMES, PATHS } from "../constants/paths.js";
 import { AI_TOOLS, type AITool } from "../types/ai-tools.js";
 import { ensureDir, writeFile } from "./file-writer.js";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
 export interface PresetInfo {
   name: string;
   dir: string;
-  source: "bundled" | "user" | "path";
-}
-
-function getBundledPresetsDir(): string {
-  return path.resolve(__dirname, "..", "templates", "presets");
+  source: "default" | "user" | "path";
 }
 
 export function getUserPresetsDir(): string {
@@ -33,31 +25,25 @@ function listSubdirs(dir: string): string[] {
 }
 
 /**
- * List available local presets from bundled `templates/presets/` and
- * user `~/.trellis/presets/`. User presets with the same name override bundled ones.
+ * List available local presets: the built-in `default` (no overlay) plus any
+ * user-defined preset directories under `~/.trellis/presets/`.
  */
 export function listAvailablePresets(): PresetInfo[] {
-  const map = new Map<string, PresetInfo>();
-
-  const bundledDir = getBundledPresetsDir();
-  for (const name of listSubdirs(bundledDir)) {
-    map.set(name, {
-      name,
-      dir: path.join(bundledDir, name),
-      source: "bundled",
-    });
-  }
+  const presets: PresetInfo[] = [
+    { name: "default", dir: "", source: "default" },
+  ];
 
   const userDir = getUserPresetsDir();
   for (const name of listSubdirs(userDir)) {
-    map.set(name, {
+    if (name === "default") continue;
+    presets.push({
       name,
       dir: path.join(userDir, name),
       source: "user",
     });
   }
 
-  return [...map.values()];
+  return presets;
 }
 
 /**
@@ -65,6 +51,10 @@ export function listAvailablePresets(): PresetInfo[] {
  */
 export function resolvePreset(presetArg: string): PresetInfo {
   const trimmed = presetArg.trim();
+  if (trimmed === "default") {
+    return { name: "default", dir: "", source: "default" };
+  }
+
   const asPath = path.resolve(trimmed);
   if (fs.existsSync(asPath) && fs.statSync(asPath).isDirectory()) {
     return {
@@ -78,13 +68,17 @@ export function resolvePreset(presetArg: string): PresetInfo {
   const match = available.find((p) => p.name === trimmed);
   if (match) return match;
 
-  const known = available.map((p) => p.name).join(", ") || "(none)";
+  const known = available.map((p) => p.name).join(", ");
   throw new Error(
-    `Preset "${trimmed}" not found. Available presets: ${known}. You can also pass a local directory path.`,
+    `Preset "${trimmed}" not found. Available presets: ${known}. ` +
+      `Put personal/company presets in ~/.trellis/presets/<name>/ or pass a local directory path.`,
   );
 }
 
-async function copyOverlayDir(srcDir: string, destDir: string): Promise<string[]> {
+async function copyOverlayDir(
+  srcDir: string,
+  destDir: string,
+): Promise<string[]> {
   const written: string[] = [];
   if (!fs.existsSync(srcDir)) return written;
 
@@ -130,13 +124,13 @@ export async function applyPresetOverlay(
   preset: PresetInfo,
   platforms: AITool[],
 ): Promise<string[]> {
+  if (!preset.dir) return [];
+
   const applied: string[] = [];
 
-  // 1. spec/
   const specSrc = path.join(preset.dir, "spec");
   applied.push(...(await copyOverlayDir(specSrc, path.join(cwd, PATHS.SPEC))));
 
-  // 2. workflow.md and/or workflow/
   const workflowFileSrc = path.join(preset.dir, "workflow.md");
   if (fs.existsSync(workflowFileSrc) && fs.statSync(workflowFileSrc).isFile()) {
     const dest = path.join(cwd, PATHS.WORKFLOW_GUIDE_FILE);
@@ -151,7 +145,6 @@ export async function applyPresetOverlay(
     )),
   );
 
-  // 3. skills/ (also support singular skill/)
   for (const skillFolderName of ["skills", "skill"]) {
     const skillsSrc = path.join(preset.dir, skillFolderName);
     if (!fs.existsSync(skillsSrc)) continue;
