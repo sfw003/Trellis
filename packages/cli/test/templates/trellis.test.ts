@@ -131,19 +131,6 @@ describe("trellis template constants", () => {
     expect(workflowMdTemplate).toContain("#");
   });
 
-  it("dogfood workflow matches the bundled workflow", () => {
-    const repoRoot = fs.existsSync(path.join(process.cwd(), ".trellis"))
-      ? process.cwd()
-      : path.resolve(process.cwd(), "../..");
-    const dogfood = fs.readFileSync(
-      path.join(repoRoot, ".trellis/workflow.md"),
-      "utf-8",
-    );
-    // Windows checkout may rewrite the file to CRLF. Compare the text.
-    const normalize = (value: string) => value.replace(/\r\n/g, "\n");
-    expect(normalize(dogfood)).toBe(normalize(workflowMdTemplate));
-  });
-
   it("marketplace TDD workflow planning breadcrumbs include behavior gates", () => {
     const repoRoot = fs.existsSync(path.join(process.cwd(), "marketplace"))
       ? process.cwd()

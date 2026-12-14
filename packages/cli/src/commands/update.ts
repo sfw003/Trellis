@@ -1,5 +1,4 @@
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import chalk from "chalk";
 import inquirer from "inquirer";
@@ -46,12 +45,6 @@ import {
   workflowMdTemplate,
 } from "../templates/trellis/index.js";
 import { agentsMdContent } from "../templates/markdown/index.js";
-import {
-  COPILOT_INSTRUCTIONS_BLOCK_END,
-  COPILOT_INSTRUCTIONS_BLOCK_START,
-  COPILOT_INSTRUCTIONS_PATH,
-  getCopilotInstructions,
-} from "../templates/copilot/index.js";
 
 import {
   ALL_MANAGED_DIRS,
@@ -60,19 +53,8 @@ import {
 } from "../configurators/index.js";
 import { replacePythonCommandLiterals } from "../configurators/shared.js";
 import { preserveCodexAgentModelKeys } from "../configurators/codex.js";
-import { printZcodeSetupHint } from "../configurators/zcode.js";
 import { ensureGitattributes } from "../configurators/workflow.js";
 import { pruneOrphanManifestKeys } from "../utils/manifest-prune.js";
-import {
-  fetchRegistrySpecTemplates,
-  collectDirectoryFiles,
-  removeDirectory,
-  parseRegistrySource,
-  probeRegistryIndex,
-  downloadTemplateById,
-  type RegistrySource,
-} from "../utils/template-fetcher.js";
-import { loadSpecRegistryConfig } from "../utils/registry-config.js";
 import {
   cleanupEmptyDirs,
   TRELLIS_BLOCK_END,
@@ -112,7 +94,6 @@ interface ChangeAnalysis {
 
 type ConflictAction = "overwrite" | "skip" | "create-new";
 
-const CLAUDE_SETTINGS_PATH = ".claude/settings.json";
 const LEGACY_UNTRACKED_AGENTS_MD_BLOCK_HASHES = new Set<string>([
   // v0.5.0-beta.17 and earlier wrote AGENTS.md but did not hash-track it.
   // This hash is the pristine Trellis-managed block before the Subagents
@@ -245,16 +226,6 @@ function buildAgentsMdTemplate(cwd: string): string {
   );
 }
 
-function buildCopilotInstructionsTemplate(cwd: string): string {
-  return buildManagedBlockTemplate(
-    cwd,
-    COPILOT_INSTRUCTIONS_PATH,
-    getCopilotInstructions(),
-    COPILOT_INSTRUCTIONS_BLOCK_START,
-    COPILOT_INSTRUCTIONS_BLOCK_END,
-  );
-}
-
 function isKnownUntrackedTemplate(
   relativePath: string,
   existingContent: string,
@@ -269,35 +240,6 @@ function isKnownUntrackedTemplate(
   }
 
   return LEGACY_UNTRACKED_AGENTS_MD_BLOCK_HASHES.has(computeHash(managedBlock));
-}
-
-function isSafeUntrackedCopilotInstructionsMerge(
-  relativePath: string,
-  existingContent: string,
-  newContent: string,
-): boolean {
-  if (relativePath !== COPILOT_INSTRUCTIONS_PATH) {
-    return false;
-  }
-
-  if (
-    getManagedBlock(
-      existingContent,
-      COPILOT_INSTRUCTIONS_BLOCK_START,
-      COPILOT_INSTRUCTIONS_BLOCK_END,
-    )
-  ) {
-    return false;
-  }
-
-  return (
-    mergeManagedBlockContent(
-      existingContent,
-      getCopilotInstructions(),
-      COPILOT_INSTRUCTIONS_BLOCK_START,
-      COPILOT_INSTRUCTIONS_BLOCK_END,
-    ) === newContent
-  );
 }
 
 /**
@@ -703,167 +645,9 @@ function needsCodexUpgrade(cwd: string): boolean {
   return true;
 }
 
-function preserveExistingClaudeStatusLine(
-  cwd: string,
-  templates: Map<string, string>,
-): void {
-  const newSettingsContent = templates.get(CLAUDE_SETTINGS_PATH);
-  if (!newSettingsContent) return;
-
-  const settingsPath = path.join(cwd, CLAUDE_SETTINGS_PATH);
-  if (!fs.existsSync(settingsPath)) return;
-
-  try {
-    const existingSettings = JSON.parse(
-      fs.readFileSync(settingsPath, "utf-8"),
-    ) as Record<string, unknown>;
-
-    if (!Object.prototype.hasOwnProperty.call(existingSettings, "statusLine")) {
-      return;
-    }
-
-    const newSettings = JSON.parse(newSettingsContent) as Record<
-      string,
-      unknown
-    >;
-
-    if (Object.prototype.hasOwnProperty.call(newSettings, "statusLine")) {
-      return;
-    }
-
-    newSettings.statusLine = existingSettings.statusLine;
-    templates.set(
-      CLAUDE_SETTINGS_PATH,
-      `${JSON.stringify(newSettings, null, 2)}\n`,
-    );
-  } catch {
-    // Invalid local JSON is handled by the normal conflict path.
-  }
-}
-
-function preserveExistingRegistryConfig(cwd: string, template: string): string {
-  const registry = loadSpecRegistryConfig(cwd);
-  if (!registry) return template;
-  return (
-    template.trimEnd() +
-    "\n\n" +
-    "#-------------------------------------------------------------------------------\n" +
-    "# Registry\n" +
-    "#-------------------------------------------------------------------------------\n\n" +
-    "# Source used to install .trellis/spec. trellis update refreshes this\n" +
-    "# hash-tracked spec template while preserving local edits through the\n" +
-    "# normal update conflict flow.\n" +
-    "registry:\n" +
-    "  spec:\n" +
-    `    source: ${registry.source}\n` +
-    (registry.template ? `    template: ${registry.template}\n` : "")
-  );
-}
-
-async function collectRegistrySpecTemplates(
-  cwd: string,
-): Promise<Map<string, string>> {
-  const config = loadSpecRegistryConfig(cwd);
-  if (!config) return new Map();
-
-  let registry: RegistrySource;
-  try {
-    registry = parseRegistrySource(config.source);
-  } catch (error) {
-    console.log(
-      chalk.yellow(
-        `Warning: invalid registry.spec.source in .trellis/config.yaml: ${
-          error instanceof Error ? error.message : String(error)
-        }`,
-      ),
-    );
-    return new Map();
-  }
-
-  const probe = await probeRegistryIndex(
-    `${registry.rawBaseUrl}/index.json`,
-    registry,
-  );
-  if (probe.templates.length > 0) {
-    if (!config.template) {
-      console.log(
-        chalk.gray(
-          "Registry spec update skipped: marketplace registries require registry.spec.template.",
-        ),
-      );
-      return new Map();
-    }
-    const template = probe.templates.find(
-      (candidate) => candidate.id === config.template,
-    );
-    if (!template) {
-      console.log(
-        chalk.yellow(
-          `Warning: registry spec update skipped: template "${config.template}" was not found in registry index.`,
-        ),
-      );
-      return new Map();
-    }
-    const tempRoot = await fs.promises.mkdtemp(
-      path.join(os.tmpdir(), "trellis-registry-template-"),
-    );
-    try {
-      const result = await downloadTemplateById(
-        tempRoot,
-        config.template,
-        "overwrite",
-        template,
-        registry,
-        undefined,
-        probe.backend,
-      );
-      if (!result.success) {
-        console.log(
-          chalk.yellow(
-            `Warning: registry spec update skipped: ${result.message}`,
-          ),
-        );
-        return new Map();
-      }
-      return collectDirectoryFiles(path.join(tempRoot, PATHS.SPEC), PATHS.SPEC);
-    } finally {
-      await removeDirectory(tempRoot);
-    }
-  }
-  if (!probe.isNotFound) {
-    console.log(
-      chalk.yellow(
-        `Warning: registry spec update skipped: ${
-          probe.error?.message ?? "could not reach registry"
-        }`,
-      ),
-    );
-    return new Map();
-  }
-
-  const result = await fetchRegistrySpecTemplates(registry, probe.backend);
-  if (!result.success) {
-    console.log(
-      chalk.yellow(
-        `Warning: registry spec update skipped: ${result.message ?? "download failed"}`,
-      ),
-    );
-    return new Map();
-  }
-  return result.files;
-}
-
 async function collectTemplateFiles(
   cwd: string,
   extraPlatforms?: Set<AITool>,
-  /**
-   * Bypass `update.skip` when collecting templates. Enable this for breaking
-   * releases so new files (e.g. `continue.md` added in 0.5.0) and template
-   * updates can land even under skip-protected paths. Without this, users with
-   * `.claude/commands/` in their skip list would silently miss new commands.
-   * Existing user customizations are still guarded at WRITE time via the
-   * "Modified by you" conflict prompt — they can skip per-file there.
-   */
   bypassUpdateSkip = false,
 ): Promise<Map<string, string>> {
   const files = new Map<string, string>();
@@ -879,30 +663,14 @@ async function collectTemplateFiles(
     files.set(`${PATHS.SCRIPTS}/${scriptPath}`, content);
   }
 
-  // Channel runtime agent definitions (single source of truth: getAllAgents()).
-  // Backfilled by `trellis update` if missing so users who installed before the
-  // bundled agents existed pick them up. Edited files take the standard
-  // modified-file prompt path.
   for (const [agentFile, content] of getAllAgents()) {
     files.set(`${PATHS.AGENTS}/${agentFile}`, content);
   }
 
   // Configuration
-  files.set(
-    `${DIR_NAMES.WORKFLOW}/config.yaml`,
-    preserveExistingRegistryConfig(cwd, configYamlTemplate),
-  );
+  files.set(`${DIR_NAMES.WORKFLOW}/config.yaml`, configYamlTemplate);
   files.set(`${DIR_NAMES.WORKFLOW}/.gitignore`, gitignoreTemplate);
-  // workflow.md is included here because it is runtime-parsed by
-  // get_context.py and shared hooks. Keep it on the normal template update
-  // path: if the installed file still matches the tracked hash, update the
-  // whole file. If the user edited it, the standard modified-file prompt /
-  // --force behavior applies. Partial tag-block merging is unsafe because
-  // platform routing markers outside [workflow-state:*] blocks are also
-  // script-consumed.
   files.set(`${DIR_NAMES.WORKFLOW}/workflow.md`, workflowMdTemplate);
-  // workspace/index.md stays excluded — it's runtime-appended by add_session.py
-  // (journal index) and has no script-parsed structure.
   files.set(FILE_NAMES.AGENTS, buildAgentsMdTemplate(cwd));
 
   // Platform-specific templates (only for configured platforms)
@@ -912,28 +680,11 @@ async function collectTemplateFiles(
       for (const [filePath, content] of platformFiles) {
         files.set(filePath, content);
       }
-      if (platformId === "copilot") {
-        files.set(
-          COPILOT_INSTRUCTIONS_PATH,
-          buildCopilotInstructionsTemplate(cwd),
-        );
-      }
     }
   }
 
-  // Users configure sub-agent models by editing `model` /
-  // `model_reasoning_effort` directly on the generated agent tomls. Preserve
-  // those two keys from the on-disk files into the freshly rendered desired
-  // content so a project whose only local edit is these keys is not flagged
-  // as a modified-file conflict by the hash comparison below.
   if (platforms.has("codex")) {
     preserveCodexAgentModelKeys(cwd, files);
-  }
-
-  preserveExistingClaudeStatusLine(cwd, files);
-
-  for (const [filePath, content] of await collectRegistrySpecTemplates(cwd)) {
-    files.set(filePath, content);
   }
 
   // Apply update.skip from config.yaml (unless bypassed for breaking release)
@@ -1018,13 +769,7 @@ function analyzeChanges(
         if (
           (storedHash && storedHash === currentHash) ||
           (!storedHash &&
-            isKnownUntrackedTemplate(relativePath, existingContent)) ||
-          (!storedHash &&
-            isSafeUntrackedCopilotInstructionsMerge(
-              relativePath,
-              existingContent,
-              newContent,
-            ))
+            isKnownUntrackedTemplate(relativePath, existingContent))
         ) {
           // Either the tracked hash matches, or this is a known pristine template
           // from before the path was hash-tracked. Safe to auto-update.
@@ -2169,7 +1914,6 @@ export async function update(options: UpdateOptions): Promise<void> {
 
   // Load template hashes for modification detection
   let hashes = loadHashes(cwd);
-  const zcodeConfigured = getConfiguredPlatforms(cwd).has("zcode");
   const isFirstHashTracking = Object.keys(hashes).length === 0;
 
   // Handle unknown version - skip regular migrations but safe-file-delete still runs
@@ -2463,7 +2207,6 @@ export async function update(options: UpdateOptions): Promise<void> {
         );
       }
     }
-    if (zcodeConfigured) printZcodeSetupHint();
     return;
   }
 
@@ -2881,7 +2624,6 @@ export async function update(options: UpdateOptions): Promise<void> {
     }
   }
 
-  if (zcodeConfigured) printZcodeSetupHint();
 
   // Display breaking change warnings at the very end (so they don't scroll off screen)
   if (cliVsProject > 0 && projectVersion !== "unknown") {

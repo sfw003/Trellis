@@ -1,7 +1,4 @@
-// Root barrel — re-exports the channel and task public APIs so callers
-// can `import { ... } from "@sfw003/trellis-core"`. Sub-path
-// imports (`@sfw003/trellis-core/channel`, `/task`) remain the
-// recommended form for tree-shake-friendly consumption.
+// Root barrel — re-exports the task public API so callers can
+// `import { ... } from "@sfw003/trellis-core"`.
 
-export * from "./channel/index.js";
 export * from "./task/index.js";

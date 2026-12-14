@@ -12,16 +12,9 @@ import path from "node:path";
 import { DIR_NAMES, FILE_NAMES } from "../constants/paths.js";
 import { ALL_MANAGED_DIRS } from "../configurators/index.js";
 import {
-  COPILOT_INSTRUCTIONS_BLOCK_END,
-  COPILOT_INSTRUCTIONS_BLOCK_START,
-  COPILOT_INSTRUCTIONS_PATH,
-} from "../templates/copilot/index.js";
-import {
   scrubCodexConfigToml,
   scrubHooksJson,
   scrubManagedMarkdownBlock,
-  scrubOpencodePackageJson,
-  scrubPiSettings,
   type ScrubResult,
 } from "./uninstall-scrubbers.js";
 import {
@@ -181,7 +174,7 @@ export function buildStructuredFileSpecs(): Map<string, StructuredFileSpec> {
           scrubHooksJson(content, deletedPaths, "nested"),
       }),
     ),
-    ...([".cursor/hooks.json", ".github/copilot/hooks.json"] as const).map(
+    ...([".cursor/hooks.json"] as const).map(
       (posixPath): StructuredFileSpec => ({
         posixPath,
         reason: "Strip trellis hooks; preserve user fields",
@@ -190,30 +183,9 @@ export function buildStructuredFileSpecs(): Map<string, StructuredFileSpec> {
       }),
     ),
     {
-      posixPath: ".opencode/package.json",
-      reason: "Remove @opencode-ai/plugin dep; preserve other deps",
-      scrub: (content) => scrubOpencodePackageJson(content),
-    },
-    {
-      posixPath: ".pi/settings.json",
-      reason:
-        "Strip trellis extension/skills/prompts entries; preserve user fields",
-      scrub: (content) => scrubPiSettings(content),
-    },
-    {
       posixPath: ".codex/config.toml",
       reason: "Remove trellis project_doc_fallback_filenames and notes",
       scrub: (content) => scrubCodexConfigToml(content),
-    },
-    {
-      posixPath: COPILOT_INSTRUCTIONS_PATH,
-      reason: "Remove Trellis Copilot guidance; preserve repo instructions",
-      scrub: (content) =>
-        scrubManagedMarkdownBlock(
-          content,
-          COPILOT_INSTRUCTIONS_BLOCK_START,
-          COPILOT_INSTRUCTIONS_BLOCK_END,
-        ),
     },
     {
       posixPath: FILE_NAMES.AGENTS,
