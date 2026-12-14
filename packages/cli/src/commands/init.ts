@@ -1,7 +1,6 @@
 import { execSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import readline from "node:readline";
 import chalk from "chalk";
 import figlet from "figlet";
 import inquirer from "inquirer";
@@ -28,7 +27,6 @@ import {
   writeFile,
   type WriteMode,
 } from "../utils/file-writer.js";
-import { emptyTaskJson, type TaskJson } from "../utils/task-json.js";
 import {
   detectProjectType,
   detectMonorepo,
@@ -247,7 +245,6 @@ function logPythonAdaptationNotice(command: string): void {
 // Bootstrap Task Creation
 // =============================================================================
 
-const BOOTSTRAP_TASK_NAME = "00-bootstrap-guidelines";
 
 /**
  * Slugify a developer name for safe use in task directory names.
@@ -273,383 +270,11 @@ export function slugifyDeveloperName(name: string): string {
  * Idempotent: if the task dir already exists, returns true without touching
  * anything. Shared by both creator bootstrap and joiner onboarding flows.
  */
-function writeTaskSkeleton(
-  cwd: string,
-  taskName: string,
-  taskJson: TaskJson,
-  prdContent: string,
-): boolean {
-  const taskDir = path.join(cwd, PATHS.TASKS, taskName);
-  if (fs.existsSync(taskDir)) return true; // idempotent
-
-  try {
-    fs.mkdirSync(taskDir, { recursive: true });
-    fs.writeFileSync(
-      path.join(taskDir, FILE_NAMES.TASK_JSON),
-      JSON.stringify(taskJson, null, 2),
-      "utf-8",
-    );
-    fs.writeFileSync(path.join(taskDir, FILE_NAMES.PRD), prdContent, "utf-8");
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Compute the bootstrap checklist items (previously stored as structured
- * `subtasks: [{name, status}]` in task.json). Per task 04-21-task-schema-unify
- * (D1), these live as markdown `- [ ]` items in prd.md instead, so task.json
- * stays canonical with `subtasks: string[]` (child task dir names, same as
- * task_store.py).
- */
-function getBootstrapChecklistItems(
-  _projectType: ProjectType,
-  _packages?: DetectedPackage[],
-): string[] {
-  return ["Write project-wide rules in .trellis/spec/spec.md"];
-}
-
-function getBootstrapRelatedFiles(
-  _projectType: ProjectType,
-  _packages?: DetectedPackage[],
-): string[] {
-  return [".trellis/spec/spec.md"];
-}
-
-function getBootstrapPrdContent(
-  projectType: ProjectType,
-  pythonCmd: string,
-  packages?: DetectedPackage[],
-): string {
-  const checklistItems = getBootstrapChecklistItems(projectType, packages);
-  const checklistMarkdown = checklistItems
-    .map((item) => `- [ ] ${item}`)
-    .join("\n");
-
-  const header = `# Bootstrap Task: Fill Project Development Guidelines
-
-**You (the AI) are running this task. The developer does not read this file.**
-
-The developer just ran \`trellis init\` on this project for the first time.
-\`.trellis/\` now exists with empty spec scaffolding, and this bootstrap task
-exists under \`.trellis/tasks/\`. When they want to work on it, they should start
-this task from a session that provides Trellis session identity.
-
-**Your job**: help them write the project's short rules in \`.trellis/spec/spec.md\`.
-Every session reads that one file. A fixed procedure for one situation belongs
-in a project skill, not in this file.
-
-Don't dump instructions. Open with a short greeting, figure out if the repo
-has any existing convention docs (CLAUDE.md, .cursorrules, etc.), and drive
-the rest conversationally.
-
----
-
-## Status (update the checkboxes as you complete each item)
-
-${checklistMarkdown}
-
----
-
-## Spec file
-
-\`.trellis/spec/spec.md\` is the only spec file. Write the project-wide rules there.
-`;
-
-  const footer = `
-
----
-
-## How to fill the spec
-
-### Step 1: Import from existing convention files first (preferred)
-
-Search the repo for existing convention docs. If any exist, read them and
-extract the project-wide rules into \`.trellis/spec/spec.md\` —
-usually much faster than documenting from scratch.
-
-| File / Directory | Tool |
-|------|------|
-| \`CLAUDE.md\` / \`CLAUDE.local.md\` | Claude Code |
-| \`AGENTS.md\` | Codex / Claude Code / agent-compatible tools |
-| \`.cursorrules\` | Cursor |
-| \`.cursor/rules/*.mdc\` | Cursor (rules directory) |
-| \`.windsurfrules\` | Windsurf |
-| \`.clinerules\` | Cline |
-| \`.roomodes\` | Roo Code |
-| \`.github/copilot-instructions.md\` | GitHub Copilot |
-| \`.vscode/settings.json\` → \`github.copilot.chat.codeGeneration.instructions\` | VS Code Copilot |
-| \`CONVENTIONS.md\` / \`.aider.conf.yml\` | aider |
-| \`CONTRIBUTING.md\` | General project conventions |
-| \`.editorconfig\` | Editor formatting rules |
-
-### Step 2: Analyze the codebase for anything not covered by existing docs
-
-Scan real code for rules that apply no matter which task is running. Before adding one to \`spec.md\`:
-- Find 2-3 real examples of each pattern in the codebase.
-- Reference real file paths (not hypothetical ones).
-- Document anti-patterns the team clearly avoids.
-
-### Step 3: Document reality, not ideals
-
-**Critical**: write what the code *actually does*, not what it should do.
-Sub-agents match the spec, so aspirational patterns that don't exist in the
-codebase will cause sub-agents to write code that looks out of place.
-
-If the team has known tech debt, document the current state — improvement
-is a separate conversation, not a bootstrap concern.
-
----
-
-## Quick explainer of the runtime (share when they ask "why do we need spec at all")
-
-- Session start reads \`.trellis/spec/spec.md\` into the conversation.
-- Situation-specific procedures belong in project skills, not in that file.
-- Source of truth: \`.trellis/spec/spec.md\`.
-
----
-
-## Completion
-
-When the developer confirms the checklist items above are done with real
-examples (not placeholders), guide them to run:
-
-\`\`\`bash
-${pythonCmd} ./.trellis/scripts/task.py finish
-${pythonCmd} ./.trellis/scripts/task.py archive 00-bootstrap-guidelines
-\`\`\`
-
-After archive, every new developer who joins this project will get a
-\`00-join-<slug>\` onboarding task instead of this bootstrap task.
-
----
-
-## Suggested opening line
-
-"Welcome to Trellis! Your init just set me up to help you fill the project
-spec — a one-time setup so every future AI session follows the team's
-conventions instead of writing generic code. Before we start, do you have
-any existing convention docs (CLAUDE.md, .cursorrules, CONTRIBUTING.md,
-etc.) I can pull from, or should I scan the codebase from scratch?"
-`;
-
-  let content = header;
-  content += footer;
-
-  return content;
-}
-
-function getBootstrapTaskJson(
-  developer: string,
-  projectType: ProjectType,
-  packages?: DetectedPackage[],
-): TaskJson {
-  const today = new Date().toISOString().split("T")[0];
-  const relatedFiles = getBootstrapRelatedFiles(projectType, packages);
-
-  // Canonical 24-field shape via emptyTaskJson factory.
-  // Checklist items (previously stored as structured `subtasks`) are now
-  // rendered as `- [ ]` items in prd.md; task.json.subtasks is always
-  // string[] (child task dir names) per the canonical schema.
-  return emptyTaskJson({
-    id: BOOTSTRAP_TASK_NAME,
-    name: BOOTSTRAP_TASK_NAME,
-    title: "Bootstrap Guidelines",
-    description: "Fill in project development guidelines for AI agents",
-    status: "in_progress",
-    dev_type: "docs",
-    priority: "P1",
-    creator: developer,
-    assignee: developer,
-    createdAt: today,
-    relatedFiles,
-    notes: `First-time setup task created by trellis init (${projectType} project)`,
-  });
-}
-
-/**
- * Create bootstrap task for first-time setup
- */
-function createBootstrapTask(
-  cwd: string,
-  developer: string,
-  pythonCmd: string,
-  projectType: ProjectType,
-  packages?: DetectedPackage[],
-): boolean {
-  const taskJson = getBootstrapTaskJson(developer, projectType, packages);
-  const prdContent = getBootstrapPrdContent(projectType, pythonCmd, packages);
-  return writeTaskSkeleton(cwd, BOOTSTRAP_TASK_NAME, taskJson, prdContent);
-}
-
-// =============================================================================
-// Joiner Onboarding Task Creation
-// =============================================================================
-
-/**
- * task.json factory for joiner onboarding. Mirrors the bootstrap factory but
- * uses dev_type "docs", higher priority "P1", and the developer-specific task
- * name (so multiple joiners in the same checkout don't collide).
- */
-function getJoinerTaskJson(developer: string, taskName: string): TaskJson {
-  const today = new Date().toISOString().split("T")[0];
-  return emptyTaskJson({
-    id: taskName,
-    name: taskName,
-    title: `Joining: Onboard to this Trellis project (${developer})`,
-    description:
-      "Onboard a new developer to an existing Trellis project: learn the workflow, conventions, and find assigned work",
-    status: "in_progress",
-    dev_type: "docs",
-    priority: "P1",
-    creator: developer,
-    assignee: developer,
-    createdAt: today,
-    notes:
-      "Generated by trellis init for a new developer joining an existing Trellis project",
-  });
-}
-
-/**
- * PRD content for joiner onboarding. Kept concise (~80 lines) — deeper
- * guidance lives in skills and docs.
- */
-function getJoinerPrdContent(developer: string, pythonCmd: string): string {
-  const slug = slugifyDeveloperName(developer);
-  return `# Joiner Onboarding Task
-
-**You (the AI) are running this task. The developer does not read this file.**
-
-\`${developer}\` just ran \`trellis init\` on a fresh clone, saw "Developer
-initialized", and will now start asking you questions in chat. This joiner task
-exists under \`.trellis/tasks/\`; when they want to work on it, they should
-start it from a session that provides Trellis session identity.
-
-Your job is to orient them to Trellis. Don't dump all of this at them — open
-with a short greeting, ask where they want to start, and fill in the rest as
-they engage.
-
----
-
-## Topics to cover (adapt order to their questions)
-
-### 1. What Trellis is + the workflow
-
-Trellis is a workflow layer over Claude Code / Cursor / etc. that keeps AI
-agents consistent with project-specific conventions instead of writing generic
-code every session.
-
-- **Three phases**: Plan (brainstorm → \`prd.md\`) → Execute (code + check) →
-  Finish (capture + wrap). Full reference: \`.trellis/workflow.md\`.
-- **Task lifecycle**: planning → in_progress → done → archive, under
-  \`.trellis/tasks/\`.
-- **Core slash commands**:
-  - \`/trellis:continue\` — resume the current session's active task
-  - \`/trellis:finish-work\` — wrap up a finished task
-  - \`/trellis:start\` — session boot from scratch (not needed here; the
-    SessionStart hook does its job automatically)
-
-### 2. Runtime mechanics (explain when they ask "how does it know what to do")
-
-- **SessionStart hook** runs \`get_context.py\` and injects identity, git
-  status, session active task, active tasks, and workflow phase into the AI
-  conversation at every session start.
-- **\`<workflow-state>\` tag** is auto-injected with every user message,
-  carrying the current task + phase hint.
-- **\`/trellis:continue\`** loads the Phase Index, reads \`prd.md\` + recent
-  activity, and routes to the right skill (\`trellis-brainstorm\` for planning,
-  \`trellis-implement\` for coding, \`trellis-check\` for verification).
-- **\`trellis-implement\` sub-agent** is spawned when code needs to be written.
-  The platform hook reads \`{TASK_DIR}/implement.jsonl\` and auto-injects those
-  spec files + \`prd.md\` into the sub-agent's prompt so it codes per project
-  conventions.
-- **\`trellis-check\` sub-agent** follows the same pattern with \`check.jsonl\`
-  — reviews changes against specs, auto-fixes issues, runs lint/typecheck.
-
-File layout (mention when they ask "where does what live"):
-- \`.trellis/.runtime/sessions/<session>.json\` — session active-task state, gitignored
-- \`.trellis/tasks/<task>/{implement,check}.jsonl\` — per-task context manifests
-- \`.trellis/spec/\` — project-wide conventions (source of truth)
-- \`.trellis/workspace/${developer}/journal-*.md\` — their session log,
-  rotated at ~2000 lines
-
-### 3. This project's actual conventions
-
-- Summarize \`.trellis/spec/\` for them — what coding conventions this
-  specific team enforces.
-- Point at the last 5 entries in \`.trellis/tasks/archive/\` as a rhythm
-  example of how people actually work here. **If archive is empty** (the
-  project just started), skip this — don't invent examples.
-- Not your job in this onboarding to teach them the business code itself —
-  the README and their teammates handle that.
-
-### 4. Their assigned work
-
-- Check if \`.trellis/workspace/${developer}/\` already exists — if yes, it's
-  their journal from another machine and worth mentioning.
-- Run \`${pythonCmd} ./.trellis/scripts/task.py list --assignee ${developer}\` to
-  show tasks assigned to them. (Quote the name if it contains spaces.)
-- Remind them that the "My Tasks" section appears in the SessionStart context
-  on every new session.
-
----
-
-## Optional: walk through a small task end-to-end
-
-If they want to practice before touching real work, offer to pick a tiny
-P3 task or a typo fix and run the full cycle together: \`/trellis:continue\`
-→ you implement via sub-agents → \`/trellis:finish-work\`.
-
----
-
-## Completion
-
-When they feel oriented (or after you've covered the four topics with
-reasonable back-and-forth), guide them to run:
-
-\`\`\`bash
-${pythonCmd} ./.trellis/scripts/task.py finish
-${pythonCmd} ./.trellis/scripts/task.py archive 00-join-${slug}
-\`\`\`
-
----
-
-## Suggested opening line
-
-"Welcome! Your \`trellis init\` set me up to onboard you to this project. I
-can walk you through the workflow, show you the runtime mechanics under the
-hood, summarize the team's spec, or jump to what you're already curious about
-— which would you prefer?"
-`;
-}
-
-/**
- * Create joiner onboarding task for a new developer on an existing Trellis
- * project. Task name is slugified to be filesystem-safe for arbitrary
- * developer names (spaces, Unicode, punctuation).
- */
-function createJoinerOnboardingTask(
-  cwd: string,
-  developer: string,
-  pythonCmd: string,
-): boolean {
-  const slug = slugifyDeveloperName(developer);
-  const taskName = `00-join-${slug}`;
-  const taskJson = getJoinerTaskJson(developer, taskName);
-  const prdContent = getJoinerPrdContent(developer, pythonCmd);
-  return writeTaskSkeleton(cwd, taskName, taskJson, prdContent);
-}
-
-/**
- * Handle re-init when .trellis/ already exists.
- * Returns true if handled (caller should return), false if user chose full re-init.
- */
 async function handleReinit(
   cwd: string,
   options: InitOptions,
-  developerName: string | undefined,
-  pythonCmd: string,
+  _developerName: string | undefined,
+  _pythonCmd: string,
 ): Promise<boolean> {
   const TOOLS = getInitToolChoices();
   const configuredPlatforms = getConfiguredPlatforms(cwd);
@@ -770,59 +395,8 @@ async function handleReinit(
     }
   }
 
-  // --- Add developer ---
   if (doAddDeveloper) {
-    let devName = developerName;
-    if (!devName) {
-      devName = await askInput("Your name: ");
-      while (!devName) {
-        console.log(chalk.yellow("Name is required"));
-        devName = await askInput("Your name: ");
-      }
-    }
-
-    // Capture pre-init state: if .developer did not exist before we ran
-    // init_developer.py, this checkout had no identity → treat as a new
-    // joiner onboarding onto an existing Trellis project.
-    const hadDeveloperFileBefore = fs.existsSync(
-      path.join(cwd, DIR_NAMES.WORKFLOW, FILE_NAMES.DEVELOPER),
-    );
-
-    try {
-      const scriptPath = path.join(cwd, PATHS.SCRIPTS, "init_developer.py");
-      execSync(`${pythonCmd} "${scriptPath}" "${devName}"`, {
-        cwd,
-        stdio: "pipe",
-      });
-      console.log(chalk.green(`✓ Developer "${devName}" initialized`));
-    } catch {
-      console.log(
-        chalk.yellow("⚠ Could not initialize developer. Run manually:"),
-      );
-      console.log(
-        chalk.gray(
-          `  ${pythonCmd} .trellis/scripts/init_developer.py ${devName}`,
-        ),
-      );
-    }
-
-    // Create joiner onboarding task for fresh checkouts (no prior .developer).
-    // Runs outside the init_developer try/catch so failures surface as warnings.
-    if (!hadDeveloperFileBefore) {
-      try {
-        if (!createJoinerOnboardingTask(cwd, devName, pythonCmd)) {
-          console.warn(
-            chalk.yellow("⚠ Failed to create joiner onboarding task"),
-          );
-        }
-      } catch (err) {
-        console.warn(
-          chalk.yellow(
-            `⚠ Joiner onboarding setup failed: ${err instanceof Error ? err.message : String(err)}`,
-          ),
-        );
-      }
-    }
+    console.log(chalk.gray("Developer workspace is no longer used in this Trellis setup."));
   }
 
   return true;
@@ -909,9 +483,6 @@ export async function init(options: InitOptions): Promise<void> {
   // Captured here (before createWorkflowStructure + init_developer run) so
   // the three-branch dispatch at the bottom can tell "fresh clone joiner"
   // (.trellis/ exists, .developer missing) apart from "creator first init".
-  const hadDeveloperFileAtStart = fs.existsSync(
-    path.join(cwd, DIR_NAMES.WORKFLOW, FILE_NAMES.DEVELOPER),
-  );
 
   // Generate ASCII art banner dynamically using FIGlet "Rebel" font
   const banner = figlet.textSync("Trellis", { font: "Rebel" });
@@ -987,23 +558,6 @@ export async function init(options: InitOptions): Promise<void> {
     );
     if (reinitDone) return;
     // reinitDone === false means user chose "full re-initialize" → fall through
-  }
-
-  if (!developerName && !options.yes) {
-    // Ask for developer name if not detected and not in yes mode
-    console.log(
-      chalk.gray(
-        "\nTrellis supports team collaboration - each developer has their own\n" +
-          `workspace directory (${PATHS.WORKSPACE}/{name}/) to track AI sessions.\n` +
-          "Tip: Usually this is your git username (git config user.name).\n",
-      ),
-    );
-    developerName = await askInput("Your name: ");
-    while (!developerName) {
-      console.log(chalk.yellow("Name is required"));
-      developerName = await askInput("Your name: ");
-    }
-    console.log(chalk.blue("👤 Developer:"), chalk.gray(developerName));
   }
 
   // Detect project type (silent - no output)
@@ -1191,79 +745,6 @@ export async function init(options: InitOptions): Promise<void> {
       chalk.gray(`📋 Tracking ${hashedCount} template files for updates`),
     );
   }
-
-  // Initialize developer identity (silent - no output)
-  if (developerName) {
-    try {
-      const scriptPath = path.join(cwd, PATHS.SCRIPTS, "init_developer.py");
-      execSync(`${pythonCmd} "${scriptPath}" "${developerName}"`, {
-        cwd,
-        stdio: "pipe", // Silent
-      });
-    } catch {
-      // Silent failure - user can run init_developer.py manually
-    }
-
-    // Three-branch dispatch using flags captured at init() start (before
-    // createWorkflowStructure/init_developer ran, so they reflect the disk
-    // state of the user's checkout, not the state this init just produced):
-    //   isFirstInit=true                       → creator bootstrap (new project)
-    //   isFirstInit=false + no .developer file → joiner onboarding (fresh clone)
-    //   isFirstInit=false + .developer exists  → same-dev re-init, no task
-    //
-    // Tasks-empty fallback (issue #204): if .trellis/ exists but tasks dir is
-    // empty, the previous init aborted before creating the bootstrap task. Run
-    // bootstrap creation regardless of isFirstInit. writeTaskSkeleton is
-    // idempotent so repeated triggers are safe.
-    //
-    // Runs OUTSIDE the init_developer try/catch (which uses stdio: "pipe")
-    // so joiner failures surface as warnings instead of being silently
-    // swallowed.
-    const tasksDir = path.join(cwd, PATHS.TASKS);
-    const tasksEmpty =
-      !fs.existsSync(tasksDir) || fs.readdirSync(tasksDir).length === 0;
-
-    if (isFirstInit || tasksEmpty) {
-      createBootstrapTask(
-        cwd,
-        developerName,
-        pythonCmd,
-        projectType,
-        monorepoPackages,
-      );
-    } else if (!hadDeveloperFileAtStart) {
-      try {
-        if (!createJoinerOnboardingTask(cwd, developerName, pythonCmd)) {
-          console.warn(
-            chalk.yellow("⚠ Failed to create joiner onboarding task"),
-          );
-        }
-      } catch (err) {
-        console.warn(
-          chalk.yellow(
-            `⚠ Joiner onboarding setup failed: ${err instanceof Error ? err.message : String(err)}`,
-          ),
-        );
-      }
-    }
-  }
-}
-
-/**
- * Simple readline-based input (no flickering like inquirer)
- */
-function askInput(prompt: string): Promise<string> {
-  const rl = readline.createInterface({
-    input: process.stdin,
-    output: process.stdout,
-  });
-
-  return new Promise((resolve) => {
-    rl.question(prompt, (answer) => {
-      rl.close();
-      resolve(answer.trim());
-    });
-  });
 }
 
 async function createRootFiles(cwd: string): Promise<void> {

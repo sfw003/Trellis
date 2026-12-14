@@ -375,18 +375,11 @@ def cmd_create(args: argparse.Namespace) -> int:
         # Inferred: default_package → None (no task.json yet for create)
         package = resolve_package(repo_root=repo_root)
 
-    # Default assignee to current developer
-    assignee = args.assignee
-    if not assignee:
-        assignee = get_developer(repo_root)
-        if not assignee:
-            print(colored("Error: No developer set. Run init_developer.py first or use --assignee", Colors.RED), file=sys.stderr)
-            print(DEVELOPER_HINT, file=sys.stderr)
-            return 1
+    # Default assignee to current developer if configured, otherwise "default"
+    assignee = args.assignee or get_developer(repo_root) or "default"
 
     ensure_tasks_dir(repo_root)
 
-    # Get current developer as creator
     creator = get_developer(repo_root) or assignee
 
     # Generate slug if not provided. A title-derived slug is sanitized by
@@ -575,21 +568,6 @@ def cmd_create(args: argparse.Namespace) -> int:
             encoding="utf-8",
         )
 
-    # Create empty implement.jsonl / check.jsonl for sub-agent-capable
-    # platforms. They stay empty until the agent curates real entries during
-    # planning — a placeholder row would read as unresolved scaffolding to
-    # `task.py validate` and to PR preflight, so the curation instructions go
-    # to the console below instead of into the files. Agent-less platforms
-    # (Kilo / Antigravity / Devin) skip this — they load specs via the
-    # trellis-before-dev skill instead of JSONL.
-    created_jsonl = False
-    if _has_subagent_platform(repo_root):
-        for jsonl_name in ("implement.jsonl", "check.jsonl"):
-            jsonl_path = task_dir / jsonl_name
-            if not jsonl_path.exists():
-                jsonl_path.write_text("", encoding="utf-8")
-        created_jsonl = True
-
     # Establish the bidirectional link. Both sides were validated above, so a
     # failure here is a write failure, not a bad argument.
     if parent_dir is not None and parent_data is not None:
@@ -686,22 +664,7 @@ def cmd_create(args: argparse.Namespace) -> int:
     print("  - Fill prd.md with requirements and acceptance criteria", file=sys.stderr)
     print("  - Lightweight task: PRD-only is valid", file=sys.stderr)
     print("  - Complex task: add design.md and implement.md before task.py start", file=sys.stderr)
-    if created_jsonl:
-        print(
-            "  - Curate implement.jsonl / check.jsonl (created empty) as spec/research "
-            "manifests before task.py start when sub-agents need context:",
-            file=sys.stderr,
-        )
-        print(
-            '      one JSON object per line — {"file": "<path>", "reason": "<why>"}; '
-            "spec/research docs only, no code paths",
-            file=sys.stderr,
-        )
-        print(
-            "      list available specs: python3 .trellis/scripts/get_context.py --mode packages",
-            file=sys.stderr,
-        )
-    print("  - Use /trellis:continue or phase context to decide the next step", file=sys.stderr)
+    print("  - Follow .trellis/workflow.md to proceed", file=sys.stderr)
     print("", file=sys.stderr)
 
     # Output relative path for script chaining

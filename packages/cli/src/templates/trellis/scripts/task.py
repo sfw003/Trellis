@@ -68,13 +68,6 @@ from common.task_store import (
     cmd_add_subtask,
     cmd_remove_subtask,
 )
-from common.task_context import (
-    cmd_add_context,
-    cmd_validate,
-    cmd_list_context,
-    curated_entry_count,
-    list_research_files,
-)
 
 
 # =============================================================================
@@ -86,18 +79,7 @@ def _record_start_state(
     repo_root: Path,
     label: str = "",
 ) -> None:
-    """Move a freshly started task to in_progress and record its branch.
-
-    Both updates share one read/write: the status flip from planning, and the
-    checked-out branch when `branch` is still empty. Recording at start is what
-    keeps `branch` trustworthy at archive time — a task whose branch is only
-    ever set by hand tends to reach archive with `branch: null`.
-
-    Tolerant on purpose — a broken task.json does not fail `start`, because the
-    session pointer is the point of the command. But the read overwrites the
-    file it just read, so no failure may be silent: without a message the
-    absent status line looks like the task simply was not in planning.
-    """
+    """Move a freshly started task to in_progress and record its branch."""
     data, reason = read_json_checked(task_json_path)
     if data is None:
         problem, hint = describe_json_read_failure(task_json_path, reason)
@@ -114,8 +96,6 @@ def _record_start_state(
         data["status"] = "in_progress"
         applied.append(f"✓ Status: planning → in_progress{label}")
 
-    # Only fill an empty field: an explicit `set-branch` must survive a later
-    # `start` (re-starting a task after a checkout is a normal thing to do).
     base_branch_conflict: str | None = None
     if not data.get("branch"):
         branch = current_branch_name(repo_root)
@@ -152,8 +132,6 @@ def _record_start_state(
         print(colored(line, Colors.GREEN))
 
     if base_branch_conflict:
-        # Recorded anyway — the value is true, it just cannot describe a PR.
-        # Archive refuses this shape, so say so now rather than at the gate.
         print(
             colored(
                 f"Warning: '{base_branch_conflict}' is also this task's base_branch; "
@@ -178,54 +156,15 @@ def cmd_start(args: argparse.Namespace) -> int:
         print(colored("Error: task directory or name required", Colors.RED))
         return 1
 
-    # Resolve task directory (supports task name, relative path, or absolute path)
     full_path = resolve_task_dir(task_input, repo_root)
 
     if full_path is None:
-        # resolve_task_dir already named the exact reason on stderr. A second,
-        # generic line on stdout would split one diagnosis across two streams
-        # and bury the specific message.
         return 1
 
     if not full_path.is_dir():
         print(colored(f"Error: Task not found: {task_input}", Colors.RED))
         print("Hint: Use task name (e.g., 'my-task') or full path (e.g., '.trellis/tasks/01-31-my-task')")
         return 1
-
-    # Context-manifest gate: `.trellis/spec/spec.md` is loaded at session
-    # start, so empty manifests are allowed when `{TASK_DIR}/research/` has no
-    # non-hidden files. When `research/` does contain files, block an empty
-    # `implement.jsonl` so those research notes are not silently skipped by the
-    # implement sub-agent. An absent manifest is never gated (create only seeds
-    # manifests on sub-agent-capable platforms).
-    if not getattr(args, "allow_empty_context", False):
-        research_files = list_research_files(full_path)
-        if research_files and curated_entry_count(full_path / "implement.jsonl") == 0:
-            try:
-                example_path = (
-                    research_files[0]
-                    .resolve()
-                    .relative_to(repo_root.resolve())
-                    .as_posix()
-                )
-            except ValueError:
-                example_path = f"{task_input}/research/{research_files[0].name}"
-            print(colored(
-                "Error: implement.jsonl has no curated entries, "
-                f"but research/ contains {len(research_files)} file(s)",
-                Colors.RED,
-            ))
-            print(
-                "Mount relevant research files so the implement sub-agent "
-                "receives them (do not list .trellis/spec/spec.md)."
-            )
-            print(
-                f"  Curate:  python3 .trellis/scripts/task.py add-context "
-                f"{task_input} implement {example_path} \"<why>\""
-            )
-            print(f"  Verify:  python3 .trellis/scripts/task.py validate {task_input}")
-            print("  Intentionally empty? Re-run start with --allow-empty-context")
-            return 1
 
     # Convert to relative path for storage. repo_root is resolved because
     # full_path already is (resolve_task_dir only returns paths inside the
@@ -610,36 +549,6 @@ Examples:
 
 def main() -> int:
     """CLI entry point."""
-    # Deprecation guard: `init-context` was removed in v0.5.0-beta.12.
-    # Detect early so argparse doesn't mask the real reason with a generic
-    # "invalid choice" error.
-    if len(sys.argv) >= 2 and sys.argv[1] == "init-context":
-        print(
-            colored(
-                "Error: `task.py init-context` was removed in v0.5.0-beta.12.",
-                Colors.RED,
-            ),
-            file=sys.stderr,
-        )
-        print(
-            "implement.jsonl / check.jsonl are now seeded on `task.py create` for",
-            file=sys.stderr,
-        )
-        print(
-            "sub-agent-capable platforms and curated by the AI during planning when needed.",
-            file=sys.stderr,
-        )
-        print("See .trellis/workflow.md planning artifact guidance or run:", file=sys.stderr)
-        print(
-            "  python3 ./.trellis/scripts/get_context.py --mode phase --step 1",
-            file=sys.stderr,
-        )
-        print(
-            "Use `task.py add-context <dir> implement|check <path> <reason>` to append entries.",
-            file=sys.stderr,
-        )
-        return 2
-
     parser = argparse.ArgumentParser(
         description="Task Management Script",
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -650,7 +559,7 @@ def main() -> int:
     p_create = subparsers.add_parser("create", help="Create new task")
     p_create.add_argument("title", help="Task title (required, non-empty)")
     p_create.add_argument("--slug", "-s", help="Task slug without the MM-DD date prefix")
-    p_create.add_argument("--assignee", "-a", help="Assignee developer")
+    p_create.add_argument("--assignee", "-a", help="Assignee")
     p_create.add_argument("--priority", "-p", default="P2", help="Priority (P0-P3)")
     p_create.add_argument(
         "--description",
@@ -679,29 +588,9 @@ def main() -> int:
         help="Overwrite task.json when the task directory already exists",
     )
 
-    # add-context
-    p_add = subparsers.add_parser("add-context", help="Add context entry")
-    p_add.add_argument("dir", help="Task directory")
-    p_add.add_argument("file", help="JSONL file (implement|check)")
-    p_add.add_argument("path", help="File path to add")
-    p_add.add_argument("reason", nargs="?", help="Reason for adding")
-
-    # validate
-    p_validate = subparsers.add_parser("validate", help="Validate context files")
-    p_validate.add_argument("dir", help="Task directory")
-
-    # list-context
-    p_listctx = subparsers.add_parser("list-context", help="List context entries")
-    p_listctx.add_argument("dir", help="Task directory")
-
     # start
     p_start = subparsers.add_parser("start", help="Set active task")
     p_start.add_argument("dir", help="Task directory")
-    p_start.add_argument(
-        "--allow-empty-context",
-        action="store_true",
-        help="Start even when research/ has files and implement.jsonl has no curated entries",
-    )
 
     # current
     p_current = subparsers.add_parser("current", help="Show active task")
@@ -785,9 +674,6 @@ def main() -> int:
 
     commands = {
         "create": cmd_create,
-        "add-context": cmd_add_context,
-        "validate": cmd_validate,
-        "list-context": cmd_list_context,
         "start": cmd_start,
         "current": cmd_current,
         "finish": cmd_finish,
