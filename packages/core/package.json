@@ -1,7 +1,7 @@
 {
   "name": "@sfw003/trellis-core",
   "version": "0.6.19",
-  "description": "Trellis core SDK — channel and task domain primitives consumed by the Trellis CLI and downstream Node services",
+  "description": "Trellis core SDK — task domain primitives consumed by the Trellis CLI and downstream Node services",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -43,10 +43,9 @@
   },
   "keywords": [
     "trellis",
-    "channel",
+    "task",
     "sdk",
-    "agent",
-    "events"
+    "agent"
   ],
   "author": "Mindfold LLC",
   "license": "AGPL-3.0-only",

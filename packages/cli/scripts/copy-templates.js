@@ -7,19 +7,11 @@
  *
  * The templates are GENERIC templates for user projects:
  * - src/templates/trellis/ - Workflow scripts and config
- * - src/templates/claude/ - Claude Code commands, agents, hooks
- * - src/templates/cursor/ - Cursor commands
- * - src/templates/iflow/ - iFlow CLI commands, agents, hooks
- * - src/templates/opencode/ - OpenCode commands, agents, hooks
- * - src/templates/codex/ - Codex agents, hooks, config
- * - src/templates/kilo/ - Kilo CLI commands
- * - src/templates/antigravity/ - Antigravity workflows
- * - src/templates/kiro/ - Kiro Code skills
- * - src/templates/gemini/ - Gemini CLI commands (TOML)
- * - src/templates/markdown/ - Markdown templates (spec, guides)
- *
- * Note: We NO LONGER copy from the project's own .trellis/, .cursor/, .claude/
- * because those may be customized for the Trellis project itself.
+ * - src/templates/cursor/ - Cursor hooks and config
+ * - src/templates/codex/ - Codex hooks and config
+ * - src/templates/common/ - Shared commands and skills
+ * - src/templates/shared-hooks/ - Shared hook scripts
+ * - src/templates/markdown/ - Markdown templates (AGENTS.md, spec, guides)
  */
 
 import { cpSync, readdirSync, statSync, mkdirSync } from "node:fs";
