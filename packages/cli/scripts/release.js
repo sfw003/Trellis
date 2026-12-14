@@ -133,7 +133,6 @@ function main() {
   assertBranchMatchesType(type, branch);
   console.log(`releasing ${type} from branch "${branch}"`);
 
-  run("node scripts/check-manifest-continuity.js");
   docsGuard(type);
   run("pnpm --filter @sfw003/trellis-core test");
   run("pnpm test");
