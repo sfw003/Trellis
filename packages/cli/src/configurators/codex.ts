@@ -1,10 +1,6 @@
 import path from "node:path";
 import { AI_TOOLS } from "../types/ai-tools.js";
-import {
-  getAllHooks,
-  getConfigTemplate,
-  getHooksConfig,
-} from "../templates/codex/index.js";
+import { getConfigTemplate, getHooksConfig } from "../templates/codex/index.js";
 import { ensureDir } from "../utils/file-writer.js";
 import {
   resolvePlaceholders,
@@ -32,9 +28,6 @@ export function collectCodexTemplates(): Map<string, string> {
     resolveBundledSkills(ctx),
   )) {
     files.set(filePath, content);
-  }
-  for (const hook of getAllHooks()) {
-    files.set(`.codex/hooks/${hook.name}`, hook.content);
   }
   for (const [k, v] of collectSharedHooks(".codex/hooks", "codex")) {
     files.set(k, v);

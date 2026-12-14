@@ -17,7 +17,7 @@ import {
   setResolvedPythonCommand,
 } from "../configurators/shared.js";
 import { AI_TOOLS, type CliFlag } from "../types/ai-tools.js";
-import { DIR_NAMES, FILE_NAMES, PATHS } from "../constants/paths.js";
+import { DIR_NAMES, FILE_NAMES } from "../constants/paths.js";
 import { VERSION } from "../constants/version.js";
 import { agentsMdContent } from "../templates/markdown/index.js";
 import {
@@ -247,40 +247,9 @@ function logPythonAdaptationNotice(command: string): void {
   );
 }
 
-// =============================================================================
-// Bootstrap Task Creation
-// =============================================================================
-
-
-/**
- * Slugify a developer name for safe use in task directory names.
- *
- * Unlike `sanitizePkgName` (which only strips npm @scope/ prefixes), this
- * handles arbitrary developer input: spaces, Unicode letters, punctuation,
- * path separators. Returns "user" fallback when input slugifies to empty.
- *
- * Exported for unit testing; not part of the public API.
- */
-export function slugifyDeveloperName(name: string): string {
-  const slug = name
-    .toLowerCase()
-    .normalize("NFKD")
-    .replace(/[^\p{Letter}\p{Number}]+/gu, "-")
-    .replace(/^-+|-+$/g, "");
-  return slug || "user";
-}
-
-/**
- * Write a task skeleton (task.json + prd.md).
- *
- * Idempotent: if the task dir already exists, returns true without touching
- * anything. Shared by both creator bootstrap and joiner onboarding flows.
- */
 async function handleReinit(
   cwd: string,
   options: InitOptions,
-  _developerName: string | undefined,
-  _pythonCmd: string,
 ): Promise<boolean> {
   const TOOLS = getInitToolChoices();
   const configuredPlatforms = getConfiguredPlatforms(cwd);
@@ -294,16 +263,15 @@ async function handleReinit(
   ).map((t) => t.key);
 
   let doAddPlatforms = explicitTools.length > 0;
-  let doAddDeveloper = !!options.user;
   let platformsToAdd: string[] = explicitTools;
 
   // No explicit flags → show menu
-  if (!doAddPlatforms && !doAddDeveloper) {
+  if (!doAddPlatforms) {
     if (options.yes) {
       console.log(chalk.gray(`Already initialized with: ${configuredNames}`));
       console.log(
         chalk.gray(
-          "Use platform flags (e.g., --codex) or -u <name> to add platforms/developer.",
+          "Use platform flags (e.g., --codex, --cursor, --antigravity) to add platforms.",
         ),
       );
       return true;
@@ -320,10 +288,6 @@ async function handleReinit(
         message: "Trellis is already initialized. What would you like to do?",
         choices: [
           { name: "Add AI platform(s)", value: "add-platform" },
-          {
-            name: "Set up developer identity on this device",
-            value: "add-developer",
-          },
           { name: "Full re-initialize", value: "full" },
         ],
       },
@@ -333,7 +297,6 @@ async function handleReinit(
       return false; // Fall through to full init
     }
     if (action === "add-platform") doAddPlatforms = true;
-    if (action === "add-developer") doAddDeveloper = true;
   }
 
   // --- Add platforms ---
@@ -401,10 +364,6 @@ async function handleReinit(
     }
   }
 
-  if (doAddDeveloper) {
-    console.log(chalk.gray("Developer workspace is no longer used in this Trellis setup."));
-  }
-
   return true;
 }
 
@@ -413,7 +372,6 @@ interface InitOptions {
   codex?: boolean;
   antigravity?: boolean;
   yes?: boolean;
-  user?: string;
   preset?: string;
   force?: boolean;
   skipExisting?: boolean;
@@ -516,53 +474,14 @@ export async function init(options: InitOptions): Promise<void> {
   }
   setWriteMode(writeMode);
 
-  // Detect developer name from git config or options
-  let developerName = options.user;
-  if (!developerName) {
-    // Only detect from git if current directory is a git repo
-    const isGitRepo = fs.existsSync(path.join(cwd, ".git"));
-    if (isGitRepo) {
-      try {
-        developerName = execSync("git config user.name", {
-          cwd,
-          encoding: "utf-8",
-        }).trim();
-      } catch {
-        // Git not available or no user.name configured
-      }
-    }
-  }
-
-  if (developerName) {
-    console.log(chalk.blue("👤 Developer:"), chalk.gray(developerName));
-  }
-
   const { command: pythonCmd } = resolveSupportedPython();
 
   // ==========================================================================
   // Re-init fast path: skip full flow when .trellis/ already exists
   // ==========================================================================
 
-  // Aborted-init recovery (issue #204): if .trellis/ exists but tasks/ is
-  // empty, the previous init never reached bootstrap creation. Fall through
-  // to the full flow so the main-dispatch tasksEmpty fallback fires —
-  // handleReinit's joiner branch would otherwise mis-route the recovery.
-  const tasksDirEarly = path.join(cwd, PATHS.TASKS);
-  const tasksEmptyEarly =
-    !fs.existsSync(tasksDirEarly) || fs.readdirSync(tasksDirEarly).length === 0;
-
-  if (
-    !isFirstInit &&
-    !options.force &&
-    !options.skipExisting &&
-    !tasksEmptyEarly
-  ) {
-    const reinitDone = await handleReinit(
-      cwd,
-      options,
-      developerName,
-      pythonCmd,
-    );
+  if (!isFirstInit && !options.force && !options.skipExisting) {
+    const reinitDone = await handleReinit(cwd, options);
     if (reinitDone) return;
     // reinitDone === false means user chose "full re-initialize" → fall through
   }
@@ -664,7 +583,7 @@ export async function init(options: InitOptions): Promise<void> {
     // Explicit flags take precedence (works with or without -y)
     tools = explicitTools;
   } else if (options.yes) {
-    // No explicit tools + -y: default to Cursor and Claude
+    // No explicit tools + -y: use default checked platforms
     tools = TOOLS.filter((t) => t.defaultChecked).map((t) => t.key);
   } else {
     // Interactive mode

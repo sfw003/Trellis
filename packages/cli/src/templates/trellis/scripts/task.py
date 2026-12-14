@@ -369,8 +369,7 @@ def cmd_list(args: argparse.Namespace) -> int:
 
     if filter_mine:
         if not developer:
-            print(colored("Error: No developer set. Run init_developer.py first", Colors.RED), file=sys.stderr)
-            print(DEVELOPER_HINT, file=sys.stderr)
+            print(colored("Error: No assignee filter configured; run `task.py list` without `--mine`.", Colors.RED), file=sys.stderr)
             return 1
         print(colored(f"My tasks (assignee: {developer}):", Colors.BLUE))
     else:

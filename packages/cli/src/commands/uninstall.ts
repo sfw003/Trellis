@@ -67,7 +67,7 @@ function renderPlan(cwd: string, plan: UninstallPlan): void {
   if (plan.removeTrellisDir && fs.existsSync(trellisDir)) {
     console.log(
       `  ${chalk.red("-")} ${DIR_NAMES.WORKFLOW}/  ${chalk.gray(
-        "(entire directory — including your specs, task PRDs, journals, and memory)",
+        "(entire directory — including your spec, workflow, and tasks)",
       )}`,
     );
   }

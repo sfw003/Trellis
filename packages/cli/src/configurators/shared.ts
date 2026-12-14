@@ -238,13 +238,13 @@ export function resolvePlaceholdersNeutral(
 /** Skill description registry — maps template name to auto-trigger description. */
 const SKILL_DESCRIPTIONS: Record<string, string> = {
   start:
-    "Initializes an AI development session by reading workflow guides, developer identity, git status, active tasks, and project guidelines from .trellis/. Classifies incoming tasks and routes to brainstorm, direct edit, or task workflow. Use when beginning a new coding session, resuming work, starting a new task, or re-establishing project context.",
+    "Initializes a Trellis development session by reading git status, active tasks, .trellis/workflow.md, and .trellis/spec/spec.md. Classifies incoming requests and routes to brainstorm, direct edit, or task workflow. Use when beginning a new coding session, resuming work, or starting a new task.",
   continue:
-    "Resume work on the current task. Loads the workflow Phase Index, figures out which phase/step to pick up at, then pulls the step-level detail via get_context.py --mode phase. Use when coming back to an in-progress task and you need to know what to do next.",
+    "Resume work on the current Trellis task. Loads current context via get_context.py, inspects task artifacts (prd.md, design.md, implement.md), and picks up at the right phase in .trellis/workflow.md. Use when returning to an in-progress task.",
   "finish-work":
-    "Wrap up the current session: verify quality gate passed, remind user to commit, archive completed tasks, and record session progress to the developer journal. Use when done coding and ready to end the session.",
+    "Wrap up the current task: verify the working tree is clean, finish the active task, and archive completed tasks. Use when done coding and ready to close out a task.",
   "before-dev":
-    "Reads .trellis/spec/spec.md before implementation begins. The file is already in session context on hosts with a session hook. Use when starting a new coding task, before writing any code, or when the project-wide rules need to be checked again.",
+    "Reads task artifacts and .trellis/spec/spec.md before implementation begins, and states the change boundary for non-trivial work. Use when starting a coding task or before writing code.",
   brainstorm:
     "Guides collaborative requirements discovery before implementation. Creates task directory, seeds PRD, asks high-value questions one at a time, researches technical choices, and converges on MVP scope. Use when requirements are unclear, there are multiple valid approaches, or the user describes a new feature or complex task.",
   check:
@@ -724,92 +724,6 @@ export function applyPullBasedPreludeMarkdown(
     return {
       ...a,
       content: injectPullBasedPreludeMarkdown(a.content, t),
-    };
-  });
-}
-
-function mapLegacyToolToCopilot(tool: string): string[] {
-  switch (tool) {
-    case "Read":
-      return ["read"];
-    case "Write":
-    case "Edit":
-      return ["edit"];
-    case "Glob":
-    case "Grep":
-      return ["search"];
-    case "Bash":
-      return ["execute"];
-    // Generic MCP wildcard — used by trellis-research to opt into "any MCP
-    // tool the user has configured" without locking the source template to a
-    // specific provider. Claude Code parses wildcards as glob-match-at-runtime
-    // (no silent agent-registration skip if nothing matches), so this is the
-    // safe default; explicit `mcp__exa__*` names would silent-skip the agent
-    // when the Exa MCP server is absent (#302).
-    case "mcp__*":
-      return ["web", "exa/*", "chrome-devtools/*"];
-    case "mcp__exa__web_search_exa":
-    case "mcp__exa__get_code_context_exa":
-      return ["web", "exa/*"];
-    case "mcp__chrome-devtools__*":
-      return ["chrome-devtools/*"];
-    case "Skill":
-      return [];
-    default:
-      return [];
-  }
-}
-
-function normalizeCopilotMarkdownAgentFrontmatter(content: string): string {
-  const sections = splitMarkdownFrontmatter(content);
-  if (!sections) {
-    return content;
-  }
-
-  const frontmatter = sections.frontmatter.split(/\r?\n/);
-  const body = sections.body;
-  const normalized: string[] = [];
-
-  for (const line of frontmatter) {
-    if (!line.startsWith("tools:")) {
-      normalized.push(line);
-      continue;
-    }
-
-    const legacyTools = line
-      .slice("tools:".length)
-      .split(",")
-      .map((token) => token.trim())
-      .filter((token) => token.length > 0);
-    const tools = [...new Set(legacyTools.flatMap(mapLegacyToolToCopilot))];
-
-    normalized.push("tools:");
-    for (const tool of tools) {
-      normalized.push(`  - ${tool}`);
-    }
-  }
-
-  return `---\n${normalized.join("\n")}\n---\n${body}`;
-}
-
-export function normalizeCopilotMarkdownAgents(
-  agents: readonly AgentContent[],
-): AgentContent[] {
-  return agents.map((agent) => ({
-    ...agent,
-    content: normalizeCopilotMarkdownAgentFrontmatter(agent.content),
-  }));
-}
-
-export function applyPullBasedPreludeToml(
-  agents: readonly AgentContent[],
-): AgentContent[] {
-  return agents.map((a) => {
-    const t = detectSubAgentType(a.name);
-    if (!t) return { ...a };
-    return {
-      ...a,
-      content: injectPullBasedPreludeToml(a.content, t),
     };
   });
 }
