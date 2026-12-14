@@ -73,7 +73,7 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
     name: "Antigravity",
     templateDirs: ["common", "antigravity"],
     configDir: ".agent/workflows",
-    extraManagedPaths: [".agent/skills"],
+    supportsAgentSkills: true,
     cliFlag: "antigravity",
     defaultChecked: false,
     hasPythonHooks: false,

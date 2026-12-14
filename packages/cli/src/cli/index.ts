@@ -62,8 +62,8 @@ program
   .option("--antigravity", "Include Antigravity configuration")
   .option("-y, --yes", "Skip prompts and use defaults")
   .option(
-    "-u, --user <name>",
-    "Initialize developer identity with specified name",
+    "--preset <name-or-path>",
+    "Apply a local preset directory (overlays spec/, workflow/, and skills/)",
   )
   .option("-f, --force", "Overwrite existing files without asking")
   .option("-s, --skip-existing", "Skip existing files without asking")

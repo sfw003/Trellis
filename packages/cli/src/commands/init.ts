@@ -40,6 +40,12 @@ import {
   homedirGuardMessage,
   homedirBypassEnabled,
 } from "../utils/cwd-guard.js";
+import {
+  applyPresetOverlay,
+  listAvailablePresets,
+  resolvePreset,
+  type PresetInfo,
+} from "../utils/preset-overlay.js";
 
 const MIN_PYTHON_MAJOR = 3;
 const MIN_PYTHON_MINOR = 9;
@@ -408,6 +414,7 @@ interface InitOptions {
   antigravity?: boolean;
   yes?: boolean;
   user?: string;
+  preset?: string;
   force?: boolean;
   skipExisting?: boolean;
   monorepo?: boolean;
@@ -685,43 +692,55 @@ export async function init(options: InitOptions): Promise<void> {
     return;
   }
 
+  let selectedPreset: PresetInfo | undefined;
+  if (options.preset) {
+    selectedPreset = resolvePreset(options.preset);
+  } else if (!options.yes) {
+    const availablePresets = listAvailablePresets();
+    if (availablePresets.length > 1) {
+      const { presetName } = await inquirer.prompt<{ presetName: string }>([
+        {
+          type: "list",
+          name: "presetName",
+          message: "Select a preset template:",
+          choices: availablePresets.map((p) => ({
+            name: `${p.name} (${p.source})`,
+            value: p.name,
+          })),
+          default: "default",
+        },
+      ]);
+      selectedPreset = availablePresets.find((p) => p.name === presetName);
+    }
+  }
+
   // ==========================================================================
   // Create Workflow Structure
   // ==========================================================================
 
-  // Record every successful write from here through createRootFiles. The
-  // captured set is the source of truth for `.template-hashes.json`'s
-  // platform/root entries — replacing the previous "walk every managed dir"
-  // approach that swept user-owned runtime files into the manifest
-  // (.codex/sessions/, .claude/projects/, pre-existing AGENTS.md).
   const writtenPaths = startRecordingWrites(cwd);
   try {
-    // Create workflow structure with project type
     console.log(chalk.blue("📁 Creating workflow structure..."));
     await createWorkflowStructure(cwd, {
       projectType,
       packages: monorepoPackages,
     });
 
-    // Write monorepo packages to config.yaml (non-destructive patch)
     if (monorepoPackages) {
       writeMonorepoConfig(cwd, monorepoPackages);
       console.log(chalk.blue("📦 Monorepo packages written to config.yaml"));
     }
 
-    // Write version file for update tracking
     const versionPath = path.join(cwd, DIR_NAMES.WORKFLOW, ".version");
     fs.writeFileSync(versionPath, VERSION);
 
-    // Configure selected tools
-    for (const tool of tools) {
-      const platformId = resolveCliFlag(tool);
-      if (platformId) {
-        console.log(
-          chalk.blue(`📝 Configuring ${AI_TOOLS[platformId].name}...`),
-        );
-        await configurePlatform(platformId, cwd);
-      }
+    const configuredPlatformIds = tools
+      .map((tool) => resolveCliFlag(tool))
+      .filter((id): id is NonNullable<typeof id> => Boolean(id));
+
+    for (const platformId of configuredPlatformIds) {
+      console.log(chalk.blue(`📝 Configuring ${AI_TOOLS[platformId].name}...`));
+      await configurePlatform(platformId, cwd);
     }
 
     const pythonPlatforms = getPlatformsWithPythonHooks();
@@ -732,13 +751,31 @@ export async function init(options: InitOptions): Promise<void> {
       logPythonAdaptationNotice(pythonCmd);
     }
 
-    // Create root files (skip if exists)
     await createRootFiles(cwd);
+
+    if (selectedPreset && selectedPreset.name !== "default") {
+      // Preset overrides intentionally replace default files even in -y/skip mode.
+      const prevMode = writeMode;
+      setWriteMode("force");
+      try {
+        const applied = await applyPresetOverlay(
+          cwd,
+          selectedPreset,
+          configuredPlatformIds,
+        );
+        console.log(
+          chalk.blue(
+            `🎨 Applied preset "${selectedPreset.name}" (${applied.length} file(s))`,
+          ),
+        );
+      } finally {
+        setWriteMode(prevMode);
+      }
+    }
   } finally {
     stopRecordingWrites();
   }
 
-  // Initialize template hashes for modification tracking
   const hashedCount = initializeHashes(cwd, { trackedPaths: writtenPaths });
   if (hashedCount > 0) {
     console.log(

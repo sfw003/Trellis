@@ -1,20 +1,17 @@
 <!-- TRELLIS:START -->
 # Trellis Instructions
 
-These instructions are for AI assistants working in this project.
+This project uses Trellis for task tracking and custom development workflow:
 
-This project is managed by Trellis. The working knowledge you need lives under `.trellis/`:
+- `.trellis/workflow.md` — development workflow phases and conventions
+- `.trellis/spec/spec.md` — short project-wide rules (read before editing code; edit only when the user explicitly asks)
+- `.trellis/tasks/` — active and archived task directories (`task.json`, `prd.md`, optional `design.md` / `implement.md`)
 
-- `.trellis/workflow.md` — development phases, when to create tasks, skill routing
-- `.trellis/spec/` — package- and layer-scoped coding guidelines (read before writing code in a given layer)
-- `.trellis/workspace/` — per-developer journals and session traces
-- `.trellis/tasks/` — active and archived tasks (PRDs, research, jsonl context)
+## Working With Trellis
 
-If a Trellis command is available on your platform (e.g. `/trellis:finish-work`, `/trellis:continue`), prefer it over manual steps. Not every platform exposes every command.
-
-If you're using Codex or another agent-capable tool, additional project-scoped helpers may live in:
-- `.agents/skills/` — reusable Trellis skills
-- `.codex/agents/` — optional custom subagents
+- **No slash commands or hooks required**: in normal natural-language conversation, when the user describes a feature, refactor, or multi-step change, proactively suggest creating a Trellis task to track it (`python3 ./.trellis/scripts/task.py create "<title>"`) and follow `.trellis/workflow.md`.
+- For trivial one-off edits or quick questions, help directly without creating a task.
+- Reusable project skills live in `.agents/skills/` (Codex / Antigravity) or `.cursor/skills/` (Cursor).
 
 Managed by Trellis. Edits outside this block are preserved; edits inside may be overwritten by a future `trellis update`.
 
