@@ -92,9 +92,10 @@ def _record_start_state(
 
     applied: list[str] = []
 
-    if data.get("status") == "planning":
+    if data.get("status") in ("planning", "paused"):
+        old_status = data.get("status")
         data["status"] = "in_progress"
-        applied.append(f"✓ Status: planning → in_progress{label}")
+        applied.append(f"✓ Status: {old_status} → in_progress{label}")
 
     base_branch_conflict: str | None = None
     if not data.get("branch"):
@@ -147,6 +148,39 @@ def _record_start_state(
         )
 
 
+def _pause_task_status(task_json_path: Path, label: str = "") -> bool:
+    """Mark an active or planning task as paused in task.json."""
+    if not task_json_path.is_file():
+        return False
+    data, reason = read_json_checked(task_json_path)
+    if data is None:
+        problem, hint = describe_json_read_failure(task_json_path, reason)
+        print(
+            colored(f"Warning: {problem}; task.json not updated.", Colors.YELLOW),
+            file=sys.stderr,
+        )
+        print(hint, file=sys.stderr)
+        return False
+
+    old_status = data.get("status")
+    if old_status not in ("planning", "in_progress"):
+        return False
+
+    data["status"] = "paused"
+    if not write_json(task_json_path, data):
+        print(
+            colored(
+                f"Warning: Failed to write {task_json_path}; status unchanged.",
+                Colors.YELLOW,
+            ),
+            file=sys.stderr,
+        )
+        return False
+
+    print(colored(f"✓ Status: {old_status} → paused{label}", Colors.YELLOW))
+    return True
+
+
 def cmd_start(args: argparse.Namespace) -> int:
     """Set active task."""
     repo_root = get_repo_root()
@@ -184,6 +218,12 @@ def cmd_start(args: argparse.Namespace) -> int:
 
     task_json_path = full_path / FILE_TASK_JSON
 
+    # Auto-pause any previously active task that differs from the target.
+    prev_active = resolve_active_task(repo_root)
+    if prev_active.task_path and prev_active.task_path != task_dir:
+        prev_json = repo_root / prev_active.task_path / FILE_TASK_JSON
+        _pause_task_status(prev_json, f" (auto-paused: {prev_active.task_path})")
+
     if not resolve_context_key():
         # Degraded mode: no session identity available.
         # Hook didn't inject TRELLIS_CONTEXT_ID (common on Windows + Claude Code,
@@ -200,7 +240,7 @@ def cmd_start(args: argparse.Namespace) -> int:
             Colors.YELLOW,
         ))
 
-        # Still flip task.json status: planning → in_progress so downstream phases proceed.
+        # Still flip task.json status: planning/paused → in_progress so downstream work proceeds.
         if task_json_path.is_file():
             _record_start_state(task_json_path, repo_root, " (degraded)")
             run_task_hooks("after_start", task_json_path, repo_root)
@@ -214,14 +254,46 @@ def cmd_start(args: argparse.Namespace) -> int:
         if task_json_path.is_file():
             _record_start_state(task_json_path, repo_root)
 
-        print()
-        print(colored("The hook will now inject context from this task's jsonl files.", Colors.BLUE))
-
         run_task_hooks("after_start", task_json_path, repo_root)
         return 0
     else:
         print(colored("Error: Failed to set current task", Colors.RED))
         return 1
+
+
+def cmd_pause(args: argparse.Namespace) -> int:
+    """Pause an active or named task (incomplete, not currently active)."""
+    repo_root = get_repo_root()
+    task_input = getattr(args, "dir", None)
+    active = resolve_active_task(repo_root)
+
+    if task_input:
+        full_path = resolve_task_dir(task_input, repo_root)
+        if full_path is None or not full_path.is_dir():
+            print(colored(f"Error: Task not found: {task_input}", Colors.RED))
+            return 1
+        try:
+            task_dir = full_path.relative_to(repo_root.resolve()).as_posix()
+        except ValueError:
+            print(colored(f"Error: Task not found: {task_input}", Colors.RED))
+            return 1
+    else:
+        if not active.task_path:
+            print(colored("No current task set to pause", Colors.YELLOW))
+            return 0
+        task_dir = active.task_path
+        full_path = repo_root / task_dir
+
+    task_json_path = full_path / FILE_TASK_JSON
+    _pause_task_status(task_json_path)
+
+    if active.task_path == task_dir:
+        clear_active_task(repo_root)
+        print(colored(f"✓ Paused and cleared active task: {task_dir}", Colors.GREEN))
+    else:
+        print(colored(f"✓ Paused task: {task_dir}", Colors.GREEN))
+    print(f"Hint: Resume later with `python3 {DIR_WORKFLOW}/scripts/task.py start {full_path.name}`")
+    return 0
 
 
 def cmd_finish(args: argparse.Namespace) -> int:
@@ -598,6 +670,10 @@ def main() -> int:
     p_current.add_argument("--json", action="store_true",
                            help="Output machine-readable JSON")
 
+    # pause
+    p_pause = subparsers.add_parser("pause", help="Pause active or named task")
+    p_pause.add_argument("dir", nargs="?", help="Optional task directory or name (defaults to current task)")
+
     # finish
     subparsers.add_parser("finish", help="Clear active task")
 
@@ -674,6 +750,7 @@ def main() -> int:
     commands = {
         "create": cmd_create,
         "start": cmd_start,
+        "pause": cmd_pause,
         "current": cmd_current,
         "finish": cmd_finish,
         "set-branch": cmd_set_branch,

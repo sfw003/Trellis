@@ -6,6 +6,7 @@ describe("inferTaskPhase", () => {
   it("maps canonical statuses to phases", () => {
     expect(inferTaskPhase("planning")).toBe("plan");
     expect(inferTaskPhase("in_progress")).toBe("implement");
+    expect(inferTaskPhase("paused")).toBe("paused");
     expect(inferTaskPhase("review")).toBe("review");
     expect(inferTaskPhase("completed")).toBe("completed");
     expect(inferTaskPhase("done")).toBe("completed");

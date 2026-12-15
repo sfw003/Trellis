@@ -34,19 +34,34 @@ afterEach(() => {
 });
 
 describe("slim trellis CLI (Cursor / Codex / Antigravity)", () => {
-  it("initializes Antigravity with .agents/skills, .agent/workflows, single spec.md, and no workspace", () => {
+  it("initializes Antigravity with .agents/skills, single spec.md, and no workflow.md, .agent/workflows, or workspace", () => {
     const dir = makeTempDir("trellis-ag-");
     runCli(dir, ["init", "--antigravity", "-y"]);
 
-    expect(fs.existsSync(path.join(dir, ".trellis/workflow.md"))).toBe(true);
+    expect(fs.existsSync(path.join(dir, ".trellis/workflow.md"))).toBe(false);
     expect(fs.existsSync(path.join(dir, ".trellis/spec/spec.md"))).toBe(true);
     expect(fs.existsSync(path.join(dir, ".trellis/tasks"))).toBe(true);
     expect(fs.existsSync(path.join(dir, ".trellis/workspace"))).toBe(false);
     expect(fs.existsSync(path.join(dir, ".trellis/agents"))).toBe(false);
 
     expect(fs.existsSync(path.join(dir, ".agents/skills"))).toBe(true);
-    expect(fs.existsSync(path.join(dir, ".agent/workflows"))).toBe(true);
+    expect(fs.existsSync(path.join(dir, ".agent/workflows"))).toBe(false);
     expect(fs.existsSync(path.join(dir, "AGENTS.md"))).toBe(true);
+
+    const installedSkills = fs
+      .readdirSync(path.join(dir, ".agents/skills"))
+      .sort();
+    expect(installedSkills).toEqual([
+      "trellis-bug-fix",
+      "trellis-code-review",
+      "trellis-continue",
+      "trellis-explore",
+      "trellis-finish-work",
+      "trellis-interview",
+      "trellis-plan",
+      "trellis-research",
+      "trellis-start",
+    ]);
 
     const agentsMd = fs.readFileSync(path.join(dir, "AGENTS.md"), "utf-8");
     expect(agentsMd).toContain("No slash commands or hooks required");
@@ -58,17 +73,18 @@ describe("slim trellis CLI (Cursor / Codex / Antigravity)", () => {
     expect(parsed.platforms.map((p) => p.id)).toEqual(["antigravity"]);
   });
 
-  it("initializes Cursor and Codex without sub-agent profiles or sub-agent hooks", () => {
+  it("initializes Cursor and Codex hooklessly without sub-agent profiles or hooks", () => {
     const dir = makeTempDir("trellis-cc-");
     runCli(dir, ["init", "--cursor", "--codex", "-y"]);
 
-    expect(fs.existsSync(path.join(dir, ".cursor/hooks.json"))).toBe(true);
+    expect(fs.existsSync(path.join(dir, ".cursor/hooks.json"))).toBe(false);
+    expect(fs.existsSync(path.join(dir, ".cursor/hooks"))).toBe(false);
     expect(fs.existsSync(path.join(dir, ".cursor/agents"))).toBe(false);
-    expect(
-      fs.existsSync(path.join(dir, ".cursor/hooks/inject-subagent-context.py")),
-    ).toBe(false);
+    expect(fs.existsSync(path.join(dir, ".cursor/commands/trellis-start.md"))).toBe(true);
+    expect(fs.existsSync(path.join(dir, ".cursor/skills"))).toBe(true);
 
-    expect(fs.existsSync(path.join(dir, ".codex/hooks.json"))).toBe(true);
+    expect(fs.existsSync(path.join(dir, ".codex/hooks.json"))).toBe(false);
+    expect(fs.existsSync(path.join(dir, ".codex/hooks"))).toBe(false);
     expect(fs.existsSync(path.join(dir, ".codex/config.toml"))).toBe(true);
     expect(fs.existsSync(path.join(dir, ".codex/agents"))).toBe(false);
     expect(fs.existsSync(path.join(dir, ".agents/skills"))).toBe(true);
@@ -83,7 +99,7 @@ describe("slim trellis CLI (Cursor / Codex / Antigravity)", () => {
     ]);
   });
 
-  it("applies a local --preset overlay across spec/, workflow.md, workflow/, and skills/", () => {
+  it("applies a local --preset overlay across spec/ and skills/", () => {
     const dir = makeTempDir("trellis-preset-proj-");
     const presetDir = makeTempDir("trellis-preset-src-");
 
@@ -91,15 +107,6 @@ describe("slim trellis CLI (Cursor / Codex / Antigravity)", () => {
     fs.writeFileSync(
       path.join(presetDir, "spec/spec.md"),
       "# Company Spec\nCustom rules.\n",
-    );
-    fs.writeFileSync(
-      path.join(presetDir, "workflow.md"),
-      "# Company Workflow\nCustom phases.\n",
-    );
-    fs.mkdirSync(path.join(presetDir, "workflow"), { recursive: true });
-    fs.writeFileSync(
-      path.join(presetDir, "workflow/release.md"),
-      "# Release Checklist\n",
     );
     fs.mkdirSync(path.join(presetDir, "skills/company-review"), {
       recursive: true,
@@ -114,12 +121,6 @@ describe("slim trellis CLI (Cursor / Codex / Antigravity)", () => {
     expect(
       fs.readFileSync(path.join(dir, ".trellis/spec/spec.md"), "utf-8"),
     ).toBe("# Company Spec\nCustom rules.\n");
-    expect(
-      fs.readFileSync(path.join(dir, ".trellis/workflow.md"), "utf-8"),
-    ).toBe("# Company Workflow\nCustom phases.\n");
-    expect(
-      fs.existsSync(path.join(dir, ".trellis/workflow/release.md")),
-    ).toBe(true);
     expect(
       fs.existsSync(
         path.join(dir, ".agents/skills/company-review/SKILL.md"),
@@ -166,6 +167,32 @@ describe("slim trellis CLI (Cursor / Codex / Antigravity)", () => {
     expect(listData.tasks.length).toBe(1);
     expect(listData.tasks[0]?.status).toBe("in_progress");
 
+    execFileSync("python3", [taskScript, "pause", "my-test"], {
+      cwd: dir,
+      encoding: "utf-8",
+    });
+    const pausedOut = execFileSync("python3", [taskScript, "list", "--json"], {
+      cwd: dir,
+      encoding: "utf-8",
+    });
+    const pausedData = JSON.parse(pausedOut) as {
+      tasks: { name: string; status: string }[];
+    };
+    expect(pausedData.tasks[0]?.status).toBe("paused");
+
+    execFileSync("python3", [taskScript, "start", "my-test"], {
+      cwd: dir,
+      encoding: "utf-8",
+    });
+    const resumedOut = execFileSync("python3", [taskScript, "list", "--json"], {
+      cwd: dir,
+      encoding: "utf-8",
+    });
+    const resumedData = JSON.parse(resumedOut) as {
+      tasks: { name: string; status: string }[];
+    };
+    expect(resumedData.tasks[0]?.status).toBe("in_progress");
+
     execFileSync("python3", [taskScript, "finish"], {
       cwd: dir,
       encoding: "utf-8",
@@ -191,6 +218,6 @@ describe("slim trellis CLI (Cursor / Codex / Antigravity)", () => {
     runCli(dir, ["uninstall", "-y"]);
 
     expect(fs.existsSync(path.join(dir, ".trellis"))).toBe(false);
-    expect(fs.existsSync(path.join(dir, ".agent/workflows"))).toBe(false);
+    expect(fs.existsSync(path.join(dir, ".agents/skills"))).toBe(false);
   });
 });

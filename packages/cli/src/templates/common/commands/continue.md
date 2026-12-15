@@ -1,37 +1,33 @@
-# Continue Current Task
+# Continue Task
 
-Resume work on the current Trellis task and pick up at the right phase in `.trellis/workflow.md`.
+Resume work on the current or a paused Trellis task and restore context quickly.
 
 ---
 
-## Step 1: Load Current Context
+## Step 1: Load Current Context & Project Spec
 
 ```bash
 {{PYTHON_CMD}} ./.trellis/scripts/get_context.py
 ```
 
-Confirms the current task, git state, and recent commits.
+- **Always read `.trellis/spec/spec.md`** (if present).
+- If there is no active task but the user wants to resume a `paused` task from `task.py list`, activate it first:
 
-## Step 2: Inspect Task Artifacts & Project Spec
+```bash
+{{PYTHON_CMD}} ./.trellis/scripts/task.py start <task-name>
+```
 
-Read the active task's files in `.trellis/tasks/<task>/`:
-- `prd.md` — requirements and acceptance criteria
-- `design.md` (if present) — technical design
-- `implement.md` (if present) — execution checklist
+## Step 2: Restore Task Artifacts
 
-Also read `.trellis/spec/spec.md` (if present) and `.trellis/workflow.md`.
+Inspect the task directory `.trellis/tasks/<task>/` and read whichever files exist:
+- `prd.md` — confirmed requirements and acceptance criteria
+- `research/*.md` — external research reports
+- `plan.md` — technical & execution plan
+- `progress.md` — latest handoff notes (completed work, blockers, next step)
 
-## Step 3: Pick Up at the Right Phase
+## Step 3: Resume
 
-Route by the active task's `status` and existing artifacts:
+Briefly summarize where the task left off and continue based on its `status`:
 
-- **`status=planning` + `prd.md` incomplete**:
-  - Continue Phase 1 (Plan) using `trellis-brainstorm` to clarify open questions and finish `prd.md` (plus `design.md` / `implement.md` for complex work).
-- **`status=planning` + artifacts ready**:
-  - Present the planning summary and ask the user for approval before running `{{PYTHON_CMD}} ./.trellis/scripts/task.py start <name>`.
-- **`status=in_progress` + implementation not finished**:
-  - Continue Phase 2 (Implement & Verify): follow `trellis-before-dev` to align on scope, implement the remaining items, and run tests/lint/typecheck.
-- **`status=in_progress` + implementation ready for review**:
-  - Run `trellis-check` to verify quality, tests, and scope discipline.
-- **`status=in_progress` + checks passed** (or **`status=completed`**):
-  - Proceed to Phase 3 (Finish) using `trellis-finish-work` to commit (if requested), finish, and archive the task.
+- **`status=planning`**: Continue converging `prd.md` with `trellis-interview`; do not start development until the user confirms `prd.md`.
+- **`status=in_progress`**: Pick up from `progress.md` / `plan.md` / `prd.md` and follow the user's lead (`trellis-explore`, `trellis-research`, `trellis-plan`, `trellis-bug-fix`, `trellis-code-review`, or `trellis-finish-work`).

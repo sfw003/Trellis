@@ -6,7 +6,6 @@
  *
  * Directory structure:
  *   codex/
- *   ├── hooks.json      # Codex hook wiring → .codex/hooks.json
  *   └── config.toml     # Project-scoped Codex config
  */
 
@@ -24,10 +23,6 @@ function readTemplate(relativePath: string): string {
 export interface ConfigTemplate {
   targetPath: string;
   content: string;
-}
-
-export function getHooksConfig(): string {
-  return readTemplate("hooks.json");
 }
 
 export function getConfigTemplate(): ConfigTemplate {

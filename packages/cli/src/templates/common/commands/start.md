@@ -1,45 +1,25 @@
 # Start Session
 
-Initialize a Trellis-managed development session and load compact project context.
+Load project context and force-read `.trellis/spec/spec.md`.
 
----
-
-## Step 1: Check Current State
-
-Inspect git status, active task, and task list:
+## Step 1: Check State & Read Spec
 
 ```bash
 {{PYTHON_CMD}} ./.trellis/scripts/get_context.py
 ```
 
-If this output includes a line beginning `Trellis update available:`, copy the full line verbatim when summarizing session context.
+- If output includes `Trellis update available:`, relay that line verbatim.
+- **Always read `.trellis/spec/spec.md`** (if present) before proposing or making code changes.
 
-## Step 2: Read Workflow & Project Spec
-
-- Read `.trellis/workflow.md` for the project's development workflow phases.
-- Read `.trellis/spec/spec.md` (if present) for short project-wide rules.
-
-## Step 3: Decide Next Action
-
-Check the active task status from Step 1:
+## Step 2: Route by Task State
 
 - **No active task**:
-  - For a trivial one-off edit or quick question, help directly without creating a task.
-  - For a feature, refactor, bug investigation, or multi-step change, proactively ask the user whether to create a Trellis task (`{{PYTHON_CMD}} ./.trellis/scripts/task.py create "<title>" --description "<summary>"`) and enter planning.
-- **Active task status `planning`**:
-  - Load `trellis-brainstorm` to clarify requirements and update `prd.md` (plus `design.md` / `implement.md` for complex tasks).
-  - Run `{{PYTHON_CMD}} ./.trellis/scripts/task.py start <name>` only after the user approves the plan.
-- **Active task status `in_progress`**:
-  - Read the task's `prd.md` (and `design.md` / `implement.md` if present).
-  - Follow `trellis-before-dev` before editing code, and `trellis-check` once implementation is ready.
-
----
-
-## Skill Routing
-
-| User intent | Skill |
-|---|---|
-| New feature / unclear requirements | `trellis-brainstorm` |
-| About to write code | `trellis-before-dev` |
-| Done coding / quality check | `trellis-check` |
-| Wrapping up / archiving a task | `trellis-finish-work` |
+  - Trivial edit or quick question → help directly.
+  - Matches a `paused` task → offer to resume via `{{PYTHON_CMD}} ./.trellis/scripts/task.py start <name>`.
+  - Non-trivial feature / refactor / investigation → suggest creating a Trellis task; once agreed, use `trellis-interview` to converge `prd.md`.
+- **`planning`**:
+  - Use `trellis-interview` to converge `prd.md` only (no technical design or code).
+  - Run `{{PYTHON_CMD}} ./.trellis/scripts/task.py start <name>` only after the user confirms `prd.md`.
+- **`in_progress`**:
+  - Read existing files in `.trellis/tasks/<task>/` (`prd.md`, `research/*.md`, `plan.md`, `progress.md`).
+  - Follow the user's lead with `trellis-explore`, `trellis-research`, `trellis-plan`, `trellis-bug-fix`, `trellis-code-review`, or `trellis-finish-work`.

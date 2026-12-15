@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { DIR_NAMES, PATHS } from "../constants/paths.js";
+import { PATHS } from "../constants/paths.js";
 import { AI_TOOLS, type AITool } from "../types/ai-tools.js";
 import { ensureDir, writeFile } from "./file-writer.js";
 
@@ -115,8 +115,6 @@ function getSkillTargetDirs(platforms: AITool[]): string[] {
 /**
  * Apply a local preset directory on top of an initialized project:
  * - `<preset>/spec/**` -> `.trellis/spec/**`
- * - `<preset>/workflow.md` -> `.trellis/workflow.md`
- * - `<preset>/workflow/**` -> `.trellis/workflow/**`
  * - `<preset>/skills/**` -> each selected platform's skills dir (`.agents/skills/`, `.cursor/skills/`)
  */
 export async function applyPresetOverlay(
@@ -130,20 +128,6 @@ export async function applyPresetOverlay(
 
   const specSrc = path.join(preset.dir, "spec");
   applied.push(...(await copyOverlayDir(specSrc, path.join(cwd, PATHS.SPEC))));
-
-  const workflowFileSrc = path.join(preset.dir, "workflow.md");
-  if (fs.existsSync(workflowFileSrc) && fs.statSync(workflowFileSrc).isFile()) {
-    const dest = path.join(cwd, PATHS.WORKFLOW_GUIDE_FILE);
-    await writeFile(dest, fs.readFileSync(workflowFileSrc, "utf-8"));
-    applied.push(dest);
-  }
-  const workflowDirSrc = path.join(preset.dir, "workflow");
-  applied.push(
-    ...(await copyOverlayDir(
-      workflowDirSrc,
-      path.join(cwd, DIR_NAMES.WORKFLOW, "workflow"),
-    )),
-  );
 
   for (const skillFolderName of ["skills", "skill"]) {
     const skillsSrc = path.join(preset.dir, skillFolderName);

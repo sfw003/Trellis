@@ -238,17 +238,11 @@ export function resolvePlaceholdersNeutral(
 /** Skill description registry — maps template name to auto-trigger description. */
 const SKILL_DESCRIPTIONS: Record<string, string> = {
   start:
-    "Initializes a Trellis development session by reading git status, active tasks, .trellis/workflow.md, and .trellis/spec/spec.md. Classifies incoming requests and routes to brainstorm, direct edit, or task workflow. Use when beginning a new coding session, resuming work, or starting a new task.",
+    "Initializes a Trellis session by running get_context.py and force-reading .trellis/spec/spec.md. Checks active and paused tasks, suggests creating a Trellis task for non-trivial requests, and routes to trellis-interview or development skills. Use at the start of any non-trivial coding request or new session.",
   continue:
-    "Resume work on the current Trellis task. Loads current context via get_context.py, inspects task artifacts (prd.md, design.md, implement.md), and picks up at the right phase in .trellis/workflow.md. Use when returning to an in-progress task.",
+    "Resumes work on the current or a paused Trellis task. Runs get_context.py, reads .trellis/spec/spec.md and existing task docs (prd.md, research/, plan.md, progress.md), and restores context quickly. Use when returning to an in-progress or paused task.",
   "finish-work":
-    "Wrap up the current task: verify the working tree is clean, finish the active task, and archive completed tasks. Use when done coding and ready to close out a task.",
-  "before-dev":
-    "Reads task artifacts and .trellis/spec/spec.md before implementation begins, and states the change boundary for non-trivial work. Use when starting a coding task or before writing code.",
-  brainstorm:
-    "Guides collaborative requirements discovery before implementation. Creates task directory, seeds PRD, asks high-value questions one at a time, researches technical choices, and converges on MVP scope. Use when requirements are unclear, there are multiple valid approaches, or the user describes a new feature or complex task.",
-  check:
-    "Comprehensive quality verification: spec compliance, lint, type-check, tests, cross-layer data flow, code reuse, and consistency checks. Use when code is written and needs quality verification, before committing changes, or to catch context drift during long sessions.",
+    "Wraps up or pauses the current Trellis task: either verifies git status, runs task.py finish + archive to complete it, or writes a concise progress.md handoff and runs task.py pause. Use when done coding, archiving, or pausing a task for later.",
 };
 
 /**
@@ -350,10 +344,6 @@ import {
   getCommandTemplates,
   getSkillTemplates,
 } from "../templates/common/index.js";
-import {
-  getSharedHookScriptsForPlatform,
-  type SharedHookPlatform,
-} from "../templates/shared-hooks/index.js";
 
 /** A resolved template ready to be written to disk. */
 export interface ResolvedTemplate {
@@ -557,22 +547,6 @@ export async function writeTemplateMap(
     ensureDir(path.dirname(absPath));
     await writeFile(absPath, content);
   }
-}
-
-/**
- * Collect the shared hook scripts that `platform` actually registers, keyed
- * under `hooksPath`. Driven by SHARED_HOOKS_BY_PLATFORM so a platform's hook
- * set is never restated per configurator.
- */
-export function collectSharedHooks(
-  hooksPath: string,
-  platform: SharedHookPlatform,
-): Map<string, string> {
-  const files = new Map<string, string>();
-  for (const hook of getSharedHookScriptsForPlatform(platform)) {
-    files.set(`${hooksPath}/${hook.name}`, hook.content);
-  }
-  return files;
 }
 
 /** Collect commands + skills for "both" platforms (a commands directory plus

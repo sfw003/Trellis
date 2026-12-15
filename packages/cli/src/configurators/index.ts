@@ -54,6 +54,9 @@ export function getConfiguredPlatforms(cwd: string): Set<AITool> {
 
   for (const id of PLATFORM_IDS) {
     const configDir = AI_TOOLS[id].configDir;
+    // Skip platforms whose sole configDir is the shared `.agents/skills` root
+    // until exclusive platforms (e.g. codex) have been checked.
+    if (configDir === ".agents/skills") continue;
     const templates = collectPlatformTemplates(id);
     const hasTrackedTemplate = [...(templates?.keys() ?? [])].some(
       (relativePath) =>
@@ -65,6 +68,25 @@ export function getConfiguredPlatforms(cwd: string): Set<AITool> {
       platforms.add(id);
     }
   }
+
+  const sharedSkillsOwned = [...platforms].some(
+    (id) => AI_TOOLS[id].supportsAgentSkills,
+  );
+  if (!sharedSkillsOwned) {
+    for (const id of PLATFORM_IDS) {
+      if (AI_TOOLS[id].configDir !== ".agents/skills") continue;
+      const templates = collectPlatformTemplates(id);
+      const hasTrackedTemplate = [...(templates?.keys() ?? [])].some(
+        (relativePath) =>
+          relativePath.startsWith(".agents/skills/") &&
+          hashes[relativePath] !== undefined,
+      );
+      if (hasTrackedTemplate) {
+        platforms.add(id);
+      }
+    }
+  }
+
   return platforms;
 }
 

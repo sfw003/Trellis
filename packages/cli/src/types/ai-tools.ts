@@ -42,13 +42,13 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
     configDir: ".cursor",
     cliFlag: "cursor",
     defaultChecked: true,
-    hasPythonHooks: true,
+    hasPythonHooks: false,
     templateContext: {
       cmdRefPrefix: "/trellis-",
       executorAI: "Bash scripts or Task calls",
       userActionLabel: "Slash commands",
       agentCapable: true,
-      hasHooks: true,
+      hasHooks: false,
       cliFlag: "cursor",
     },
   },
@@ -59,7 +59,7 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
     supportsAgentSkills: true,
     cliFlag: "codex",
     defaultChecked: false,
-    hasPythonHooks: true,
+    hasPythonHooks: false,
     templateContext: {
       cmdRefPrefix: "$",
       executorAI: "Bash scripts or tool calls",
@@ -72,7 +72,7 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
   antigravity: {
     name: "Antigravity",
     templateDirs: ["common", "antigravity"],
-    configDir: ".agent/workflows",
+    configDir: ".agents/skills",
     supportsAgentSkills: true,
     cliFlag: "antigravity",
     defaultChecked: false,
@@ -80,7 +80,7 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
     templateContext: {
       cmdRefPrefix: "/",
       executorAI: "Bash scripts or file reads",
-      userActionLabel: "Workflows",
+      userActionLabel: "Skills",
       agentCapable: false,
       hasHooks: false,
       cliFlag: "antigravity",
@@ -95,7 +95,7 @@ export function getToolConfig(tool: AITool): AIToolConfig {
 export function getManagedPaths(tool: AITool): string[] {
   const config = AI_TOOLS[tool];
   const paths = [config.configDir];
-  if (config.supportsAgentSkills) {
+  if (config.supportsAgentSkills && !paths.includes(".agents/skills")) {
     paths.push(".agents/skills");
   }
   if (config.extraManagedPaths) {

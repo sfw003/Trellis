@@ -14,6 +14,7 @@ import type { TrellisTaskRecord } from "./schema.js";
  *   --------------------|-----------
  *   planning            | plan
  *   in_progress         | implement
+ *   paused              | paused
  *   review              | review
  *   completed | done    | completed
  *   <anything else>     | unknown
@@ -21,6 +22,7 @@ import type { TrellisTaskRecord } from "./schema.js";
 export type TrellisTaskPhase =
   | "plan"
   | "implement"
+  | "paused"
   | "review"
   | "completed"
   | "unknown";
@@ -42,6 +44,8 @@ export function inferTaskPhase(
       return "plan";
     case "in_progress":
       return "implement";
+    case "paused":
+      return "paused";
     case "review":
       return "review";
     case "completed":

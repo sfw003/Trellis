@@ -316,9 +316,8 @@ def _default_prd_content(title: str, description: str | None = None) -> str:
 
 ## Notes
 
-- Keep `prd.md` focused on requirements, constraints, and acceptance criteria.
-- Lightweight tasks can remain PRD-only.
-- For complex tasks, add `design.md` for technical design and `implement.md` for execution planning before `task.py start`.
+- Keep `prd.md` focused on requirements, scope boundaries, and acceptance criteria (no technical design).
+- During development (`in_progress`), save task artifacts in this directory as needed: `research/*.md`, `plan.md`, and `progress.md`.
 """
 
 
@@ -661,10 +660,9 @@ def cmd_create(args: argparse.Namespace) -> int:
     print(colored(f"Created task: {dir_name}", Colors.GREEN), file=sys.stderr)
     print("", file=sys.stderr)
     print(colored("Next steps:", Colors.BLUE), file=sys.stderr)
-    print("  - Fill prd.md with requirements and acceptance criteria", file=sys.stderr)
-    print("  - Lightweight task: PRD-only is valid", file=sys.stderr)
-    print("  - Complex task: add design.md and implement.md before task.py start", file=sys.stderr)
-    print("  - Follow .trellis/workflow.md to proceed", file=sys.stderr)
+    print("  - Converge prd.md with trellis-interview (requirements only)", file=sys.stderr)
+    print("  - Run task.py start <name> after user approves prd.md", file=sys.stderr)
+    print("  - Save research/*.md, plan.md, and progress.md in this task dir during development", file=sys.stderr)
     print("", file=sys.stderr)
 
     # Output relative path for script chaining

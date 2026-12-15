@@ -1,13 +1,11 @@
 import path from "node:path";
 import { AI_TOOLS } from "../types/ai-tools.js";
-import { getConfigTemplate, getHooksConfig } from "../templates/codex/index.js";
+import { getConfigTemplate } from "../templates/codex/index.js";
 import { ensureDir } from "../utils/file-writer.js";
 import {
-  resolvePlaceholders,
   resolveAllAsSkillsNeutral,
   resolveBundledSkills,
   collectSkillTemplates,
-  collectSharedHooks,
   renderTemplateMap,
   writeTemplateMap,
 } from "./shared.js";
@@ -15,7 +13,6 @@ import {
 /**
  * The Codex file set — written at init and diffed by `trellis update`.
  * - .agents/skills/ — shared skills from common source
- * - .codex/hooks/, hooks.json — lightweight workflow-state hook
  * - .codex/config.toml — platform config
  */
 export function collectCodexTemplates(): Map<string, string> {
@@ -29,10 +26,6 @@ export function collectCodexTemplates(): Map<string, string> {
   )) {
     files.set(filePath, content);
   }
-  for (const [k, v] of collectSharedHooks(".codex/hooks", "codex")) {
-    files.set(k, v);
-  }
-  files.set(".codex/hooks.json", resolvePlaceholders(getHooksConfig()));
   const config = getConfigTemplate();
   files.set(`.codex/${config.targetPath}`, config.content);
 
