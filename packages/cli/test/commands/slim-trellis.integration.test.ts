@@ -60,6 +60,7 @@ describe("slim trellis CLI (Cursor / Codex / Antigravity)", () => {
       "trellis-interview",
       "trellis-plan",
       "trellis-research",
+      "trellis-retro",
       "trellis-start",
     ]);
 
@@ -210,6 +211,89 @@ describe("slim trellis CLI (Cursor / Codex / Antigravity)", () => {
     );
 
     expect(fs.existsSync(taskDir)).toBe(false);
+  });
+
+  it("collects learnings across active tasks, archived tasks, and standalone notes via trellis-retro", () => {
+    const dir = makeTempDir("trellis-retro-");
+    runCli(dir, ["init", "--antigravity", "-y"]);
+
+    // 1. Active task learning
+    const activeLearnings = path.join(dir, ".trellis/tasks/12-15-pdf/learnings");
+    fs.mkdirSync(activeLearnings, { recursive: true });
+    fs.writeFileSync(
+      path.join(activeLearnings, "2026-12-15-font-subset.md"),
+      "---\ndate: 2026-12-15\ntask: 12-15-pdf\ntags: [performance, pdf]\n---\n\n# PDF Font Subsetting\n",
+    );
+
+    // 2. Archived task learning
+    const archivedLearnings = path.join(
+      dir,
+      ".trellis/tasks/archive/2026-11/11-10-cache/learnings",
+    );
+    fs.mkdirSync(archivedLearnings, { recursive: true });
+    fs.writeFileSync(
+      path.join(archivedLearnings, "2026-11-12-redis-stampede.md"),
+      "---\ndate: 2026-11-12\ntask: 11-10-cache\ntags: [performance, redis]\n---\n\n# Redis Cache Stampede Fix\n",
+    );
+
+    // 3. Standalone learning (no active task)
+    const standaloneDir = path.join(dir, ".trellis/learnings");
+    fs.mkdirSync(standaloneDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(standaloneDir, "2026-12-01-ci-flaky.md"),
+      "---\ndate: 2026-12-01\ntask: standalone\ntags: [ci]\n---\n\n# Flaky CI Race Condition\n",
+    );
+
+    const script = path.join(
+      dir,
+      ".agents/skills/trellis-retro/scripts/collect_learnings.py",
+    );
+    const outAll = execFileSync(
+      "python3",
+      [script, "--workspace", dir, "--json"],
+      { cwd: dir, encoding: "utf-8" },
+    );
+    const parsedAll = JSON.parse(outAll) as {
+      export_dir: string;
+      index: string;
+      count: number;
+      items: { scope: string; title: string; export_rel_path: string }[];
+    };
+
+    expect(parsedAll.count).toBe(3);
+    expect(parsedAll.items.map((i) => i.scope).sort()).toEqual([
+      "active_task",
+      "archived_task",
+      "standalone",
+    ]);
+    expect(fs.existsSync(path.join(dir, parsedAll.index))).toBe(true);
+    for (const item of parsedAll.items) {
+      expect(
+        fs.existsSync(path.join(dir, parsedAll.export_dir, item.export_rel_path)),
+      ).toBe(true);
+    }
+
+    // Filter by --since and --tag
+    const outFiltered = execFileSync(
+      "python3",
+      [
+        script,
+        "--workspace",
+        dir,
+        "--since",
+        "2026-12-01",
+        "--tag",
+        "performance",
+        "--json",
+      ],
+      { cwd: dir, encoding: "utf-8" },
+    );
+    const parsedFiltered = JSON.parse(outFiltered) as {
+      count: number;
+      items: { title: string }[];
+    };
+    expect(parsedFiltered.count).toBe(1);
+    expect(parsedFiltered.items[0]?.title).toBe("PDF Font Subsetting");
   });
 
   it("cleanly uninstalls Trellis from an initialized project", () => {

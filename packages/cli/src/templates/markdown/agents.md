@@ -10,6 +10,7 @@ This project uses Trellis as a lightweight **task state container** and **projec
   - `research/*.md` — external research (`trellis-research`, on demand)
   - `plan.md` — technical & execution plan (`trellis-plan`, on demand)
   - `progress.md` — handoff log (written **only** on `task.py pause` or when the user asks to sync progress)
+  - `learnings/` — problem-solving notes for reviews & talks (`trellis-retro`; standalone notes go to `.trellis/learnings/`)
   - `refs/` — local reference docs linked from `## 引用` (cloud docs use URLs)
 
 ## Working With Trellis
@@ -18,6 +19,7 @@ This project uses Trellis as a lightweight **task state container** and **projec
 - **Human controls the flow**:
   - `planning`: `trellis-interview` converges `prd.md` only; run `task.py start <name>` only after user confirms `prd.md`.
   - `in_progress`: freely use `trellis-explore`, `trellis-research`, `trellis-plan`, `trellis-bug-fix`, `trellis-code-review`.
+  - Capture / Summarize learnings: `trellis-retro` (records solved problems or collects all learnings across active & archived tasks).
   - Pause / Wrap-up: `trellis-finish-work` (`task.py pause` or `task.py finish` + `task.py archive`).
 - Skip task creation for trivial one-off edits or quick questions.
 

@@ -13,6 +13,9 @@
 # Conflict resolution temp files
 *.new
 
+# Generated summary exports (trellis-retro)
+exports/
+
 # Python cache
 **/__pycache__/
 **/*.pyc
