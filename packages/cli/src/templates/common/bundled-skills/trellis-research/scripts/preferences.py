@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""读写 dev-skills 系列 Skill 的个人偏好文件（默认 ~/.dev-skills/preferences.md，仅使用 Python 3.10+ 标准库）。
+"""读写 dev-skills 系列 Skill 的个人偏好文件（默认 ~/.dev-skills/preferences.md，仅使用 Python 3.9+ 标准库）。
 
 整个系列共用一个 Markdown 文件，用自然语言写：
 
@@ -23,8 +23,8 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-if sys.version_info < (3, 10):
-    sys.stderr.write("错误：需要 Python 3.10 或更高版本。\n")
+if sys.version_info < (3, 9):
+    sys.stderr.write("错误：需要 Python 3.9 或更高版本。\n")
     raise SystemExit(2)
 
 CONTRACT_VERSION = 1

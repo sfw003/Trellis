@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""采集待审 Git 改动文件、行号范围与项目现存规范清单（仅使用 Python 3.10+ 标准库）。"""
+"""采集待审 Git 改动文件、行号范围与项目现存规范清单（仅使用 Python 3.9+ 标准库）。"""
 
 from __future__ import annotations
 
@@ -12,8 +12,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
-if sys.version_info < (3, 10):
-    sys.stderr.write("错误：需要 Python 3.10 或更高版本。\n")
+if sys.version_info < (3, 9):
+    sys.stderr.write("错误：需要 Python 3.9 或更高版本。\n")
     raise SystemExit(2)
 
 CONTRACT_VERSION = 1
