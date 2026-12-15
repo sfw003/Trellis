@@ -168,7 +168,16 @@ describe("slim trellis CLI (Cursor / Codex / Antigravity)", () => {
     expect(listData.tasks.length).toBe(1);
     expect(listData.tasks[0]?.status).toBe("in_progress");
 
-    execFileSync("python3", [taskScript, "pause", "my-test"], {
+    const ctxOut = execFileSync(
+      "python3",
+      [path.join(dir, ".trellis/scripts/get_context.py")],
+      { cwd: dir, encoding: "utf-8" },
+    );
+    expect(ctxOut).toContain("12-");
+    expect(ctxOut).toContain("in_progress");
+
+    // Argless pause clears .current-task and marks paused
+    execFileSync("python3", [taskScript, "pause"], {
       cwd: dir,
       encoding: "utf-8",
     });
@@ -181,6 +190,7 @@ describe("slim trellis CLI (Cursor / Codex / Antigravity)", () => {
     };
     expect(pausedData.tasks[0]?.status).toBe("paused");
 
+    // Resume via start
     execFileSync("python3", [taskScript, "start", "my-test"], {
       cwd: dir,
       encoding: "utf-8",
@@ -193,6 +203,38 @@ describe("slim trellis CLI (Cursor / Codex / Antigravity)", () => {
       tasks: { name: string; status: string }[];
     };
     expect(resumedData.tasks[0]?.status).toBe("in_progress");
+
+    // Starting a second task auto-pauses the first
+    execFileSync(
+      "python3",
+      [
+        taskScript,
+        "create",
+        "Second task",
+        "--slug",
+        "second-task",
+        "--description",
+        "Verify auto-pause on task switch",
+        "--no-start",
+      ],
+      { cwd: dir, encoding: "utf-8" },
+    );
+    execFileSync("python3", [taskScript, "start", "second-task"], {
+      cwd: dir,
+      encoding: "utf-8",
+    });
+    const switchedOut = execFileSync("python3", [taskScript, "list", "--json"], {
+      cwd: dir,
+      encoding: "utf-8",
+    });
+    const switchedData = JSON.parse(switchedOut) as {
+      tasks: { id: string; status: string }[];
+    };
+    const statusById = Object.fromEntries(
+      switchedData.tasks.map((t) => [t.id, t.status]),
+    );
+    expect(statusById["my-test"]).toBe("paused");
+    expect(statusById["second-task"]).toBe("in_progress");
 
     execFileSync("python3", [taskScript, "finish"], {
       cwd: dir,
@@ -211,6 +253,38 @@ describe("slim trellis CLI (Cursor / Codex / Antigravity)", () => {
     );
 
     expect(fs.existsSync(taskDir)).toBe(false);
+  });
+
+  it("executes all bundled skill Python scripts and preserves spec.md across trellis update", () => {
+    const dir = makeTempDir("trellis-scripts-");
+    execFileSync("git", ["init", "-q", "-b", "main"], { cwd: dir });
+    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: dir });
+    execFileSync("git", ["config", "user.name", "Test"], { cwd: dir });
+    fs.writeFileSync(path.join(dir, "README.md"), "# Demo\n");
+    execFileSync("git", ["add", "README.md"], { cwd: dir });
+    execFileSync("git", ["commit", "-q", "-m", "init"], { cwd: dir });
+
+    runCli(dir, ["init", "--antigravity", "-y"]);
+
+    const smokeCmds: [string, string[]][] = [
+      [".agents/skills/trellis-explore/scripts/repo_map.py", ["--workspace", dir]],
+      [".agents/skills/trellis-code-review/scripts/review_helper.py", ["--workspace", dir]],
+      [".agents/skills/trellis-retro/scripts/collect_learnings.py", ["--workspace", dir, "--json"]],
+      [".agents/skills/trellis-explore/scripts/preferences.py", ["show"]],
+      [".agents/skills/trellis-plan/scripts/preferences.py", ["show"]],
+      [".agents/skills/trellis-research/scripts/preferences.py", ["show"]],
+    ];
+    for (const [relScript, args] of smokeCmds) {
+      execFileSync("python3", [path.join(dir, relScript), ...args], {
+        cwd: dir,
+        encoding: "utf-8",
+      });
+    }
+
+    const specPath = path.join(dir, ".trellis/spec/spec.md");
+    fs.appendFileSync(specPath, "\n- Custom user rule\n");
+    runCli(dir, ["update", "-s"]);
+    expect(fs.readFileSync(specPath, "utf-8")).toContain("Custom user rule");
   });
 
   it("collects learnings across active tasks, archived tasks, and standalone notes via trellis-retro", () => {
