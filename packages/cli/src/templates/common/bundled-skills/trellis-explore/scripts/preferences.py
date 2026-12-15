@@ -190,9 +190,9 @@ def set_preferences(path: Path, skill: str, host: str | None, text: str) -> dict
     _check_skill(skill)
     canon = canonical_host(host) if host else None
     body = _clean_text(text)
-    lines = load_lines(path)
+    lines: list[str] = load_lines(path)
     if not lines:
-        lines = NEW_FILE_HEADER.splitlines()
+        lines = [str(line) for line in NEW_FILE_HEADER.splitlines()]
     section = _locate(lines, skill)
     if section is None:
         block = ["", f"## {skill}", ""]
