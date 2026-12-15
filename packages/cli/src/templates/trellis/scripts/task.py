@@ -44,7 +44,6 @@ from common.paths import (
 from common.active_task import (
     clear_active_task,
     resolve_active_task,
-    resolve_context_key,
     set_active_task,
 )
 from common.git import current_branch_name
@@ -223,28 +222,6 @@ def cmd_start(args: argparse.Namespace) -> int:
     if prev_active.task_path and prev_active.task_path != task_dir:
         prev_json = repo_root / prev_active.task_path / FILE_TASK_JSON
         _pause_task_status(prev_json, f" (auto-paused: {prev_active.task_path})")
-
-    if not resolve_context_key():
-        # Degraded mode: no session identity available.
-        # Hook didn't inject TRELLIS_CONTEXT_ID (common on Windows + Claude Code,
-        # --continue resume path, fork distribution, hooks disabled, etc.). Skip
-        # per-session pointer write; AI continues based on conversation context.
-        print(colored(
-            "ℹ Session identity not available; active-task pointer not persisted "
-            "this session (degraded mode). AI continues based on conversation context.",
-            Colors.YELLOW,
-        ))
-        print(colored(
-            "Hint: run inside an AI IDE/session that exposes session identity, "
-            "or set TRELLIS_CONTEXT_ID before running task.py start.",
-            Colors.YELLOW,
-        ))
-
-        # Still flip task.json status: planning/paused → in_progress so downstream work proceeds.
-        if task_json_path.is_file():
-            _record_start_state(task_json_path, repo_root, " (degraded)")
-            run_task_hooks("after_start", task_json_path, repo_root)
-        return 0
 
     active = set_active_task(task_dir, repo_root)
     if active:

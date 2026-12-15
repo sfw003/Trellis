@@ -643,6 +643,31 @@ def _context_path(repo_root: Path, context_key: str) -> Path:
     return _runtime_sessions_dir(repo_root) / f"{context_key}.json"
 
 
+def _current_task_file(repo_root: Path) -> Path:
+    return repo_root / DIR_WORKFLOW / ".current-task"
+
+
+def _read_local_current_task(repo_root: Path) -> str | None:
+    path = _current_task_file(repo_root)
+    if not path.is_file():
+        return None
+    try:
+        raw = path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    return raw or None
+
+
+def _write_local_current_task(repo_root: Path, task_ref: str) -> bool:
+    path = _current_task_file(repo_root)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(task_ref + "\n", encoding="utf-8")
+        return True
+    except OSError:
+        return False
+
+
 def resolve_active_task(
     repo_root: Path,
     platform_input: dict[str, Any] | None = None,
@@ -651,13 +676,7 @@ def resolve_active_task(
     allow_single_session_fallback: bool = False,
     allow_environment_context: bool = True,
 ) -> ActiveTask:
-    """Resolve the active task from session runtime state only.
-
-    A stale session task is returned as stale. Missing context identity or a
-    Missing or unmatched session identity does not infer ownership from the
-    number of session files. Pull-based child-agent callers that cannot inherit
-    a parent identity must opt into the compatibility fallback explicitly.
-    """
+    """Resolve the active task from session runtime state or `.trellis/.current-task`."""
     context_key = resolve_context_key(
         platform_input,
         platform,
@@ -674,6 +693,11 @@ def resolve_active_task(
         fallback = _resolve_single_session_fallback(repo_root)
         if fallback is not None:
             return fallback
+
+    local_ref = _read_local_current_task(repo_root)
+    local_active = _active_from_ref(local_ref, repo_root, "local", None)
+    if local_active:
+        return local_active
 
     return ActiveTask(None, "none", context_key)
 
@@ -735,18 +759,16 @@ def set_active_task(
     platform_input: dict[str, Any] | None = None,
     platform: str | None = None,
 ) -> ActiveTask | None:
-    """Set the active task in session scope.
-
-    Returns None when no context key is available; callers should surface a
-    user-facing error that explains how to provide session identity.
-    """
+    """Set the active task (session-scoped when context key exists, else `.trellis/.current-task`)."""
     canonical = _canonical_task_ref(task_path, repo_root)
     if canonical is None:
         return None
 
     context_key = resolve_context_key(platform_input, platform)
     if not context_key:
-        return None
+        if not _write_local_current_task(repo_root, canonical):
+            return None
+        return ActiveTask(canonical, "local", None)
 
     context_path = _context_path(repo_root, context_key)
     context = _read_json(context_path) or {}
@@ -763,28 +785,35 @@ def clear_active_task(
     platform_input: dict[str, Any] | None = None,
     platform: str | None = None,
 ) -> ActiveTask:
-    """Clear the active task by deleting its resolved session context file."""
-    context_key = resolve_context_key(platform_input, platform)
-    if not context_key:
-        return ActiveTask(None, "none")
-
+    """Clear the active task from session context or `.trellis/.current-task`."""
     previous = resolve_active_task(repo_root, platform_input, platform)
-    if not previous.task_path or not previous.context_key:
+    if not previous.task_path:
         return previous
 
-    context_path = _context_path(repo_root, previous.context_key)
-    if context_path.is_file():
-        _remove_file(context_path)
+    if previous.context_key:
+        context_path = _context_path(repo_root, previous.context_key)
+        if context_path.is_file():
+            _remove_file(context_path)
+    else:
+        local_file = _current_task_file(repo_root)
+        if local_file.is_file():
+            _remove_file(local_file)
     return previous
 
 
 def clear_task_from_sessions(task_path: str, repo_root: Path) -> int:
-    """Delete all session runtime files that point at a task."""
+    """Delete all session runtime files and local pointer that point at a task."""
     target = _canonical_task_ref(task_path, repo_root) or normalize_task_ref(task_path)
     if not target:
         return 0
 
     cleared = 0
+    local_ref = _read_local_current_task(repo_root)
+    if local_ref:
+        local_norm = _canonical_task_ref(local_ref, repo_root) or normalize_task_ref(local_ref)
+        if local_norm == target and _remove_file(_current_task_file(repo_root)):
+            cleared += 1
+
     sessions_dir = _runtime_sessions_dir(repo_root)
     if not sessions_dir.is_dir():
         return cleared
@@ -804,24 +833,21 @@ def clear_task_from_sessions(task_path: str, repo_root: Path) -> int:
 
 
 def repoint_task_in_sessions(old_path: str, new_path: str, repo_root: Path) -> int:
-    """Move every session pointer from `old_path` to `new_path`.
-
-    Rename is the one lifecycle step where the task survives under a different
-    name, so clearing the pointers (what archive does) would be wrong: the user
-    would silently lose their active task and have to run `task.py start`
-    again to get context injection back. Repointing keeps the session valid
-    across the rename.
-    """
-    # Not `_canonical_task_ref`: the caller repoints *after* moving the
-    # directory, so `old_path` no longer exists and canonicalization — which
-    # requires an existing directory — would return None for exactly the ref we
-    # need to match.
+    """Move every session pointer and local pointer from `old_path` to `new_path`."""
     target = _relative_task_ref(old_path, repo_root)
     replacement = _relative_task_ref(new_path, repo_root)
     if not target or not replacement:
         return 0
 
     moved = 0
+    local_ref = _read_local_current_task(repo_root)
+    if local_ref:
+        local_norm = _canonical_task_ref(local_ref, repo_root) or _relative_task_ref(
+            local_ref, repo_root
+        )
+        if local_norm == target and _write_local_current_task(repo_root, replacement):
+            moved += 1
+
     sessions_dir = _runtime_sessions_dir(repo_root)
     if not sessions_dir.is_dir():
         return moved
