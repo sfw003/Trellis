@@ -362,6 +362,40 @@ describe("slim trellis CLI (universal .agents/skills)", () => {
     expect(parsedFiltered.items[0]?.title).toBe("PDF Font Subsetting");
   });
 
+  it("populates universal .agents/skills when updating a legacy .cursor-only project", () => {
+    const dir = makeTempDir("trellis-legacy-cursor-update-");
+    runCli(dir, ["init", "-y"]);
+
+    // Simulate a legacy 0.6.21 project that only had .cursor/ tracked and no .agents/skills/
+    fs.rmSync(path.join(dir, ".agents"), { recursive: true, force: true });
+    fs.mkdirSync(path.join(dir, ".cursor/commands"), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, ".cursor/commands/start.md"),
+      "# Legacy Cursor Command\n",
+    );
+    const hashesPath = path.join(dir, ".trellis/.template-hashes.json");
+    const hashesDoc = JSON.parse(fs.readFileSync(hashesPath, "utf-8")) as {
+      __version: number;
+      hashes: Record<string, string>;
+    };
+    hashesDoc.hashes = Object.fromEntries(
+      Object.entries(hashesDoc.hashes).filter(
+        ([key]) => !key.startsWith(".agents/"),
+      ),
+    );
+    hashesDoc.hashes[".cursor/commands/start.md"] = "legacy-hash";
+    fs.writeFileSync(hashesPath, JSON.stringify(hashesDoc, null, 2));
+
+    runCli(dir, ["update", "-f"]);
+
+    expect(
+      fs.existsSync(path.join(dir, ".agents/skills/trellis-start/SKILL.md")),
+    ).toBe(true);
+    expect(
+      fs.existsSync(path.join(dir, ".agents/skills/trellis-continue/SKILL.md")),
+    ).toBe(true);
+  });
+
   it("cleanly uninstalls Trellis from an initialized project", () => {
     const dir = makeTempDir("trellis-uninstall-");
     runCli(dir, ["init", "--antigravity", "-y"]);

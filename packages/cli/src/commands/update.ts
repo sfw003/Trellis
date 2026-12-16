@@ -599,6 +599,10 @@ async function collectTemplateFiles(
 ): Promise<Map<string, string>> {
   const files = new Map<string, string>();
   const platforms = getConfiguredPlatforms(cwd);
+  // Universal .agents/skills/ is the sole built-in skill directory; always
+  // include it during update so projects upgraded from legacy .cursor/.codex
+  // setups automatically receive .agents/skills/.
+  platforms.add("agents");
   if (extraPlatforms) {
     for (const p of extraPlatforms) {
       platforms.add(p);
