@@ -33,10 +33,10 @@ afterEach(() => {
   }
 });
 
-describe("slim trellis CLI (Cursor / Codex / Antigravity)", () => {
-  it("initializes Antigravity with .agents/skills, single spec.md, and no workflow.md, .agent/workflows, or workspace", () => {
+describe("slim trellis CLI (universal .agents/skills)", () => {
+  it("initializes universal .agents/skills by default with no .cursor, .codex, workflow.md, .agent/workflows, or workspace", () => {
     const dir = makeTempDir("trellis-ag-");
-    runCli(dir, ["init", "--antigravity", "-y"]);
+    runCli(dir, ["init", "-y"]);
 
     expect(fs.existsSync(path.join(dir, ".trellis/workflow.md"))).toBe(false);
     expect(fs.existsSync(path.join(dir, ".trellis/spec/spec.md"))).toBe(true);
@@ -46,6 +46,8 @@ describe("slim trellis CLI (Cursor / Codex / Antigravity)", () => {
 
     expect(fs.existsSync(path.join(dir, ".agents/skills"))).toBe(true);
     expect(fs.existsSync(path.join(dir, ".agent/workflows"))).toBe(false);
+    expect(fs.existsSync(path.join(dir, ".cursor"))).toBe(false);
+    expect(fs.existsSync(path.join(dir, ".codex"))).toBe(false);
     expect(fs.existsSync(path.join(dir, "AGENTS.md"))).toBe(true);
 
     const installedSkills = fs
@@ -71,33 +73,23 @@ describe("slim trellis CLI (Cursor / Codex / Antigravity)", () => {
     const parsed = JSON.parse(platformsOut) as {
       platforms: { id: string }[];
     };
-    expect(parsed.platforms.map((p) => p.id)).toEqual(["antigravity"]);
+    expect(parsed.platforms.map((p) => p.id)).toEqual(["agents"]);
   });
 
-  it("initializes Cursor and Codex hooklessly without sub-agent profiles or hooks", () => {
+  it("accepts legacy --cursor / --codex / --antigravity flags as universal .agents/skills aliases", () => {
     const dir = makeTempDir("trellis-cc-");
-    runCli(dir, ["init", "--cursor", "--codex", "-y"]);
+    runCli(dir, ["init", "--cursor", "--codex", "--antigravity", "-y"]);
 
-    expect(fs.existsSync(path.join(dir, ".cursor/hooks.json"))).toBe(false);
-    expect(fs.existsSync(path.join(dir, ".cursor/hooks"))).toBe(false);
-    expect(fs.existsSync(path.join(dir, ".cursor/agents"))).toBe(false);
-    expect(fs.existsSync(path.join(dir, ".cursor/commands/trellis-start.md"))).toBe(true);
-    expect(fs.existsSync(path.join(dir, ".cursor/skills"))).toBe(true);
-
-    expect(fs.existsSync(path.join(dir, ".codex/hooks.json"))).toBe(false);
-    expect(fs.existsSync(path.join(dir, ".codex/hooks"))).toBe(false);
-    expect(fs.existsSync(path.join(dir, ".codex/config.toml"))).toBe(true);
-    expect(fs.existsSync(path.join(dir, ".codex/agents"))).toBe(false);
-    expect(fs.existsSync(path.join(dir, ".agents/skills"))).toBe(true);
+    expect(fs.existsSync(path.join(dir, ".cursor"))).toBe(false);
+    expect(fs.existsSync(path.join(dir, ".codex"))).toBe(false);
+    expect(fs.existsSync(path.join(dir, ".agents/skills/trellis-start/SKILL.md"))).toBe(true);
+    expect(fs.existsSync(path.join(dir, "AGENTS.md"))).toBe(true);
 
     const platformsOut = runCli(dir, ["platforms", "--json"]);
     const parsed = JSON.parse(platformsOut) as {
       platforms: { id: string }[];
     };
-    expect(parsed.platforms.map((p) => p.id).sort()).toEqual([
-      "codex",
-      "cursor",
-    ]);
+    expect(parsed.platforms.map((p) => p.id)).toEqual(["agents"]);
   });
 
   it("applies a local --preset overlay across spec/ and skills/", () => {

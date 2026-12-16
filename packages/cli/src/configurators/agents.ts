@@ -6,12 +6,13 @@ import {
 } from "./shared.js";
 
 /**
- * The Antigravity file set — written at init and diffed by `trellis update`.
+ * The universal agent file set — written at init and diffed by `trellis update`.
  * - `.agents/skills/trellis-{name}/SKILL.md` — standard skills auto-discovered
- *   by Antigravity without requiring hooks or slash commands
+ *   by Cursor, Codex, Antigravity, and other AGENTS-compatible tools without
+ *   requiring hooks or slash commands.
  */
-export function collectAntigravityTemplates(): Map<string, string> {
-  const ctx = AI_TOOLS.antigravity.templateContext;
+export function collectAgentsTemplates(): Map<string, string> {
+  const ctx = AI_TOOLS.agents.templateContext;
   const files = new Map<string, string>();
 
   for (const [filePath, content] of collectSkillTemplates(

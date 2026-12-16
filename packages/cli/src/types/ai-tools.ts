@@ -1,23 +1,20 @@
 /**
  * AI Tool Types and Registry
  *
- * Defines supported AI coding tools (Cursor, Codex, Antigravity)
- * and which command templates they can use.
+ * Universal agent setup via `.agents/skills/` and `AGENTS.md`, natively
+ * discovered by Cursor, Codex, Antigravity, and other AGENTS-compatible tools.
  */
 
-export type AITool = "cursor" | "codex" | "antigravity";
+export type AITool = "agents";
 
-export type TemplateDir = "common" | "cursor" | "codex" | "antigravity";
+export type TemplateDir = "common";
 
-export type CliFlag = "cursor" | "codex" | "antigravity";
+export type CliFlag = "agents";
 
 export interface TemplateContext {
-  cmdRefPrefix: "/trellis-" | "$" | "/";
-  executorAI:
-    | "Bash scripts or Task calls"
-    | "Bash scripts or tool calls"
-    | "Bash scripts or file reads";
-  userActionLabel: "Slash commands" | "Skills" | "Workflows";
+  cmdRefPrefix: "/";
+  executorAI: "Bash scripts or file reads";
+  userActionLabel: "Skills";
   agentCapable: boolean;
   hasHooks: boolean;
   cliFlag: CliFlag;
@@ -36,46 +33,13 @@ export interface AIToolConfig {
 }
 
 export const AI_TOOLS: Record<AITool, AIToolConfig> = {
-  cursor: {
-    name: "Cursor",
-    templateDirs: ["common", "cursor"],
-    configDir: ".cursor",
-    cliFlag: "cursor",
-    defaultChecked: true,
-    hasPythonHooks: false,
-    templateContext: {
-      cmdRefPrefix: "/trellis-",
-      executorAI: "Bash scripts or Task calls",
-      userActionLabel: "Slash commands",
-      agentCapable: true,
-      hasHooks: false,
-      cliFlag: "cursor",
-    },
-  },
-  codex: {
-    name: "Codex (also writes .agents/skills/)",
-    templateDirs: ["common", "codex"],
-    configDir: ".codex",
-    supportsAgentSkills: true,
-    cliFlag: "codex",
-    defaultChecked: false,
-    hasPythonHooks: false,
-    templateContext: {
-      cmdRefPrefix: "$",
-      executorAI: "Bash scripts or tool calls",
-      userActionLabel: "Skills",
-      agentCapable: true,
-      hasHooks: false,
-      cliFlag: "codex",
-    },
-  },
-  antigravity: {
-    name: "Antigravity",
-    templateDirs: ["common", "antigravity"],
+  agents: {
+    name: "Universal Agent (.agents/skills)",
+    templateDirs: ["common"],
     configDir: ".agents/skills",
     supportsAgentSkills: true,
-    cliFlag: "antigravity",
-    defaultChecked: false,
+    cliFlag: "agents",
+    defaultChecked: true,
     hasPythonHooks: false,
     templateContext: {
       cmdRefPrefix: "/",
@@ -83,7 +47,7 @@ export const AI_TOOLS: Record<AITool, AIToolConfig> = {
       userActionLabel: "Skills",
       agentCapable: false,
       hasHooks: false,
-      cliFlag: "antigravity",
+      cliFlag: "agents",
     },
   },
 };

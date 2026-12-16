@@ -592,55 +592,6 @@ export function applyConfigSectionsAdded(
  * Collect all template files that should be managed by update
  * Only collects templates for platforms that are already configured (have directories)
  */
-/**
- * Detect if legacy Codex upgrade is needed.
- *
- * Old Trellis versions used `.agents/skills/` as codex's configDir.
- * New versions use `.codex/` for Codex-specific config and `.agents/skills/`
- * as a shared layer.
- *
- * Detection: Trellis-tracked hashes contain `.agents/skills/` entries
- * but `.codex/` does not exist. This avoids misclassifying repos that
- * have `.agents/skills/` from other tools (Kimi CLI, Amp, etc.).
- *
- * Returns true if upgrade is needed. Does NOT perform the upgrade —
- * caller should run configurePlatform("codex") after backup/confirm.
- */
-function needsCodexUpgrade(cwd: string): boolean {
-  if (fs.existsSync(path.join(cwd, ".codex"))) {
-    return false;
-  }
-
-  // Legacy Codex marker: old Codex installs tracked command-as-skill files
-  // under `.agents/skills/` before `.codex/` existed as a separate config dir.
-  // A current or future non-Codex platform may own those paths too, so do not
-  // trigger the Codex backfill when a configured non-Codex platform declares
-  // the marker paths in its templates.
-  const hashes = loadHashes(cwd);
-  const legacyMarkers = [
-    ".agents/skills/trellis-continue/SKILL.md",
-    ".agents/skills/trellis-finish-work/SKILL.md",
-  ];
-  const hasLegacyMarker = legacyMarkers.some(
-    (key) => hashes[key] !== undefined,
-  );
-  if (!hasLegacyMarker) {
-    return false;
-  }
-
-  for (const platformId of getConfiguredPlatforms(cwd)) {
-    if (platformId === "codex") {
-      continue;
-    }
-    const platformFiles = collectPlatformTemplates(platformId);
-    if (platformFiles && legacyMarkers.some((key) => platformFiles.has(key))) {
-      return false;
-    }
-  }
-
-  return true;
-}
-
 async function collectTemplateFiles(
   cwd: string,
   extraPlatforms?: Set<AITool>,
@@ -1917,28 +1868,10 @@ export async function update(options: UpdateOptions): Promise<void> {
     );
   }
 
-  // Detect legacy Codex (has .agents/skills/ tracked by Trellis but no .codex/)
-  // NOTE: this MUST happen before pruneOrphanManifestKeys below, since the
-  // detector reads the raw manifest looking for .agents/skills/ markers that
-  // the prune step would otherwise consider orphans (codex hasn't been added
-  // to configuredPlatforms yet at this point).
-  const codexUpgradeNeeded = needsCodexUpgrade(cwd);
-  if (codexUpgradeNeeded) {
-    console.log(
-      chalk.yellow(
-        "  Legacy Codex detected: .agents/skills/ tracked without .codex/ — will create .codex/ directory",
-      ),
-    );
-  }
-
   // Self-heal poisoned manifests: prune entries that no current platform
-  // configurator owns. This silently removes user-owned paths that early
-  // buggy versions of `trellis init` over-hashed (e.g. .codex/sessions/*).
-  // Include codex in known-platforms when codexUpgradeNeeded so legacy Codex
-  // markers under .agents/skills/ survive into the upgrade flow.
+  // configurator owns.
   {
     const configuredPlatforms = new Set<AITool>(getConfiguredPlatforms(cwd));
-    if (codexUpgradeNeeded) configuredPlatforms.add("codex");
     const prune = pruneOrphanManifestKeys(
       cwd,
       [...configuredPlatforms],
@@ -1972,11 +1905,7 @@ export async function update(options: UpdateOptions): Promise<void> {
     })();
 
   // Collect templates (used for both migration classification and change analysis)
-  const templates = await collectTemplateFiles(
-    cwd,
-    codexUpgradeNeeded ? new Set<AITool>(["codex"]) : undefined,
-    breakingBypass,
-  );
+  const templates = await collectTemplateFiles(cwd, undefined, breakingBypass);
 
   // Load update.skip paths (used for both safe-file-delete and template collection)
   const skipPaths = loadUpdateSkipPaths(cwd);

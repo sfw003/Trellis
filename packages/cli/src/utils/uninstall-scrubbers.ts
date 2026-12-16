@@ -12,8 +12,6 @@
  * does not matter — we just look for the manifest-relative file path.
  */
 
-import { getConfigTemplate as getCodexConfigTemplate } from "../templates/codex/index.js";
-
 export interface ScrubResult {
   content: string;
   fullyEmpty: boolean;
@@ -358,16 +356,7 @@ export function scrubCodexConfigToml(content: string): ScrubResult {
     "be injected into Codex sessions.",
   ];
 
-  const currentTemplateCommentMarkers = getCodexConfigTemplate()
-    .content.split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter((line) => line.startsWith("#"))
-    .map((line) => line.replace(/^#+\s?/, "").trim())
-    .filter((line) => line.length > 0);
-  const trellisCommentMarkers = new Set([
-    ...legacyCommentMarkers,
-    ...currentTemplateCommentMarkers,
-  ]);
+  const trellisCommentMarkers = new Set(legacyCommentMarkers);
 
   // A comment line is "trellis-known" if its content (after `#` and spaces)
   // matches one of the known marker strings exactly OR is an empty `#` line.

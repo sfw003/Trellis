@@ -50,20 +50,32 @@ const program = new Command();
 program
   .name("trellis")
   .description(
-    "AI-assisted development workflow framework for Cursor, Codex, and Antigravity",
+    "Lightweight task tracking, project spec, and universal .agents/skills toolkit for AI coding agents",
   )
   .version(VERSION, "-v, --version", "output the version number");
 
 program
   .command("init")
-  .description("Initialize trellis in the current project")
-  .option("--cursor", "Include Cursor configuration")
-  .option("--codex", "Include Codex configuration")
-  .option("--antigravity", "Include Antigravity configuration")
+  .description(
+    "Initialize trellis in the current project (.trellis/, .agents/skills/, AGENTS.md)",
+  )
+  .option("--agents", "Configure universal .agents/skills/ (default)")
+  .option(
+    "--antigravity",
+    "Compatibility alias for default universal .agents/skills/",
+  )
+  .option(
+    "--cursor",
+    "Compatibility alias for default universal .agents/skills/",
+  )
+  .option(
+    "--codex",
+    "Compatibility alias for default universal .agents/skills/",
+  )
   .option("-y, --yes", "Skip prompts and use defaults")
   .option(
     "--preset <name-or-path>",
-    "Apply a local preset directory (overlays spec/, workflow/, and skills/)",
+    "Apply a local preset directory (overlays spec/ and skills/)",
   )
   .option("-f, --force", "Overwrite existing files without asking")
   .option("-s, --skip-existing", "Skip existing files without asking")

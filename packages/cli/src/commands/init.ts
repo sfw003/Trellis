@@ -251,123 +251,43 @@ async function handleReinit(
   cwd: string,
   options: InitOptions,
 ): Promise<boolean> {
-  const TOOLS = getInitToolChoices();
   const configuredPlatforms = getConfiguredPlatforms(cwd);
-  const configuredNames = [...configuredPlatforms]
-    .map((id) => AI_TOOLS[id].name)
-    .join(", ");
+  const configuredNames =
+    configuredPlatforms.size > 0
+      ? [...configuredPlatforms].map((id) => AI_TOOLS[id].name).join(", ")
+      : AI_TOOLS.agents.name;
 
-  // Determine explicit platform flags
-  const explicitTools = TOOLS.filter(
-    (t) => options[t.key as keyof InitOptions],
-  ).map((t) => t.key);
-
-  let doAddPlatforms = explicitTools.length > 0;
-  let platformsToAdd: string[] = explicitTools;
-
-  // No explicit flags → show menu
-  if (!doAddPlatforms) {
-    if (options.yes) {
-      console.log(chalk.gray(`Already initialized with: ${configuredNames}`));
-      console.log(
-        chalk.gray(
-          "Use platform flags (e.g., --codex, --cursor, --antigravity) to add platforms.",
-        ),
-      );
-      return true;
-    }
-
+  if (options.yes) {
+    console.log(chalk.gray(`Already initialized with: ${configuredNames}`));
     console.log(
-      chalk.gray(`\n   Already initialized with: ${configuredNames}\n`),
+      chalk.gray(
+        "Run `trellis update` to refresh managed templates, or `trellis init --force` to re-initialize.",
+      ),
     );
-
-    const { action } = await inquirer.prompt<{ action: string }>([
-      {
-        type: "list",
-        name: "action",
-        message: "Trellis is already initialized. What would you like to do?",
-        choices: [
-          { name: "Add AI platform(s)", value: "add-platform" },
-          { name: "Full re-initialize", value: "full" },
-        ],
-      },
-    ]);
-
-    if (action === "full") {
-      return false; // Fall through to full init
-    }
-    if (action === "add-platform") doAddPlatforms = true;
+    return true;
   }
 
-  // --- Add platforms ---
-  if (doAddPlatforms) {
-    if (platformsToAdd.length === 0) {
-      // Interactive: show only unconfigured platforms
-      const unconfigured = TOOLS.filter((t) => {
-        const pid = resolveCliFlag(t.key);
-        return pid && !configuredPlatforms.has(pid);
-      });
+  console.log(
+    chalk.gray(`\n   Already initialized with: ${configuredNames}\n`),
+  );
 
-      if (unconfigured.length === 0) {
-        console.log(
-          chalk.green("✓ All available platforms are already configured."),
-        );
-      } else {
-        const answers = await inquirer.prompt<{ tools: string[] }>([
-          {
-            type: "checkbox",
-            name: "tools",
-            message: "Select platforms to add:",
-            choices: unconfigured.map((t) => ({
-              name: t.name,
-              value: t.key,
-            })),
-          },
-        ]);
-        platformsToAdd = answers.tools;
-      }
-    }
+  const { action } = await inquirer.prompt<{ action: string }>([
+    {
+      type: "list",
+      name: "action",
+      message: "Trellis is already initialized. What would you like to do?",
+      choices: [
+        { name: "Keep existing setup (exit)", value: "exit" },
+        { name: "Full re-initialize", value: "full" },
+      ],
+    },
+  ]);
 
-    const reinitWritten = startRecordingWrites(cwd);
-    try {
-      for (const tool of platformsToAdd) {
-        const platformId = resolveCliFlag(tool as CliFlag);
-        if (platformId) {
-          if (configuredPlatforms.has(platformId)) {
-            console.log(
-              chalk.gray(
-                `  ○ ${AI_TOOLS[platformId].name} already configured, skipping`,
-              ),
-            );
-          } else {
-            console.log(
-              chalk.blue(`📝 Configuring ${AI_TOOLS[platformId].name}...`),
-            );
-            await configurePlatform(platformId, cwd);
-          }
-        }
-      }
-    } finally {
-      stopRecordingWrites();
-    }
-
-    // Update template hashes. Merge mode: preserve previously-tracked
-    // platforms' hashes, layer in the newly-added platform's writes.
-    const hashedCount = initializeHashes(cwd, {
-      trackedPaths: reinitWritten,
-      merge: true,
-    });
-    if (hashedCount > 0) {
-      console.log(
-        chalk.gray(`📋 Tracking ${hashedCount} template files for updates`),
-      );
-    }
-  }
-
-  return true;
+  return action !== "full";
 }
 
 interface InitOptions {
+  agents?: boolean;
   cursor?: boolean;
   codex?: boolean;
   antigravity?: boolean;
@@ -431,10 +351,6 @@ function writeMonorepoConfig(cwd: string, packages: DetectedPackage[]): void {
   );
 }
 
-interface InitAnswers {
-  tools: string[];
-}
-
 export async function init(options: InitOptions): Promise<void> {
   // Refuse to run in $HOME — running here would scoop platform runtime data
   // into the trellis hash manifest, and a subsequent `trellis uninstall` would wipe it.
@@ -445,16 +361,13 @@ export async function init(options: InitOptions): Promise<void> {
 
   const cwd = process.cwd();
   const isFirstInit = !fs.existsSync(path.join(cwd, DIR_NAMES.WORKFLOW));
-  // Captured here (before createWorkflowStructure + init_developer run) so
-  // the three-branch dispatch at the bottom can tell "fresh clone joiner"
-  // (.trellis/ exists, .developer missing) apart from "creator first init".
 
   // Generate ASCII art banner dynamically using FIGlet "Rebel" font
   const banner = figlet.textSync("Trellis", { font: "Rebel" });
   console.log(chalk.cyan(`\n${banner.trimEnd()}`));
   console.log(
     chalk.gray(
-      "\n   All-in-one AI framework & toolkit for Cursor, Codex & Antigravity\n",
+      "\n   Task tracking, project spec & universal .agents/skills toolkit\n",
     ),
   );
 
@@ -569,47 +482,11 @@ export async function init(options: InitOptions): Promise<void> {
     }
   }
 
-  // Tool definitions derived from platform registry
+  // Universal agent setup: always configure `.agents/skills/` (no per-tool prompt).
   const TOOLS = getInitToolChoices();
-
-  // Build tools from explicit flags
-  const explicitTools = TOOLS.filter(
-    (t) => options[t.key as keyof InitOptions],
-  ).map((t) => t.key);
-
-  let tools: string[];
-
-  if (explicitTools.length > 0) {
-    // Explicit flags take precedence (works with or without -y)
-    tools = explicitTools;
-  } else if (options.yes) {
-    // No explicit tools + -y: use default checked platforms
-    tools = TOOLS.filter((t) => t.defaultChecked).map((t) => t.key);
-  } else {
-    // Interactive mode
-    const answers = await inquirer.prompt<InitAnswers>([
-      {
-        type: "checkbox",
-        name: "tools",
-        message: "Select AI tools to configure:",
-        choices: TOOLS.map((t) => ({
-          name: t.name,
-          value: t.key,
-          checked: t.defaultChecked,
-        })),
-      },
-    ]);
-    tools = answers.tools;
-  }
+  const tools = TOOLS.map((t) => t.key);
 
   const projectType: ProjectType = detectedType;
-
-  if (tools.length === 0) {
-    console.log(
-      chalk.yellow("No tools selected. At least one tool is required."),
-    );
-    return;
-  }
 
   let selectedPreset: PresetInfo | undefined;
   if (options.preset) {

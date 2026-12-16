@@ -2,7 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { PATHS } from "../constants/paths.js";
-import { AI_TOOLS, type AITool } from "../types/ai-tools.js";
+import type { AITool } from "../types/ai-tools.js";
 import { ensureDir, writeFile } from "./file-writer.js";
 
 export interface PresetInfo {
@@ -100,22 +100,15 @@ async function copyOverlayDir(
   return written;
 }
 
-function getSkillTargetDirs(platforms: AITool[]): string[] {
-  const dirs = new Set<string>();
-  for (const platform of platforms) {
-    if (AI_TOOLS[platform].supportsAgentSkills) {
-      dirs.add(".agents/skills");
-    } else if (platform === "cursor") {
-      dirs.add(".cursor/skills");
-    }
-  }
-  return [...dirs];
+function getSkillTargetDirs(_platforms: AITool[]): string[] {
+  void _platforms;
+  return [".agents/skills"];
 }
 
 /**
  * Apply a local preset directory on top of an initialized project:
  * - `<preset>/spec/**` -> `.trellis/spec/**`
- * - `<preset>/skills/**` -> each selected platform's skills dir (`.agents/skills/`, `.cursor/skills/`)
+ * - `<preset>/skills/**` -> `.agents/skills/`
  */
 export async function applyPresetOverlay(
   cwd: string,

@@ -338,34 +338,31 @@ describe("on-demand task materials in get_context.py & platform templates", () =
   it("updates existing projects cleanly via trellis update while preserving historical docs and verifies all platform entrypoints", () => {
     const dir = makeTempDir("trellis-mat-update-");
     initGitRepo(dir);
-    runCli(dir, ["init", "--antigravity", "--cursor", "--codex", "-y"]);
+    runCli(dir, ["init", "-y"]);
 
-    // Verify all platform entrypoints reflect on-demand loading
-    const startPaths = [
-      ".agents/skills/trellis-start/SKILL.md",
-      ".cursor/commands/trellis-start.md",
-    ];
-    for (const rel of startPaths) {
-      const content = fs.readFileSync(path.join(dir, rel), "utf-8");
-      expect(content).toContain("trellis-continue");
-      expect(content).not.toContain("Read existing files in `.trellis/tasks/<task>/` (`prd.md`, `research/*.md`");
-    }
+    expect(fs.existsSync(path.join(dir, ".cursor"))).toBe(false);
+    expect(fs.existsSync(path.join(dir, ".codex"))).toBe(false);
 
-    const continuePaths = [
-      ".agents/skills/trellis-continue/SKILL.md",
-      ".cursor/commands/trellis-continue.md",
-    ];
-    for (const rel of continuePaths) {
-      const content = fs.readFileSync(path.join(dir, rel), "utf-8");
-      expect(content).toContain("re-run `get_context.py`");
-      expect(content).toContain("Load on demand");
-    }
+    // Verify universal .agents/skills entrypoints reflect on-demand loading
+    const startContent = fs.readFileSync(
+      path.join(dir, ".agents/skills/trellis-start/SKILL.md"),
+      "utf-8",
+    );
+    expect(startContent).toContain("trellis-continue");
+    expect(startContent).not.toContain(
+      "Read existing files in `.trellis/tasks/<task>/` (`prd.md`, `research/*.md`",
+    );
+
+    const continueContent = fs.readFileSync(
+      path.join(dir, ".agents/skills/trellis-continue/SKILL.md"),
+      "utf-8",
+    );
+    expect(continueContent).toContain("re-run `get_context.py`");
+    expect(continueContent).toContain("Load on demand");
 
     for (const skillRel of [
       ".agents/skills/trellis-research/SKILL.md",
-      ".cursor/skills/trellis-research/SKILL.md",
       ".agents/skills/trellis-retro/SKILL.md",
-      ".cursor/skills/trellis-retro/SKILL.md",
     ]) {
       const content = fs.readFileSync(path.join(dir, skillRel), "utf-8");
       expect(content).toContain("summary:");
