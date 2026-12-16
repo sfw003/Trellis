@@ -39,6 +39,9 @@ export const commonTrellisConfig = readTemplate(
   "scripts/common/trellis_config.py",
 );
 export const commonSafeCommit = readTemplate("scripts/common/safe_commit.py");
+export const commonTaskMaterials = readTemplate(
+  "scripts/common/task_materials.py",
+);
 
 // Python scripts - main
 export const taskScript = readTemplate("scripts/task.py");
@@ -72,6 +75,7 @@ export function getAllScripts(): Map<string, string> {
   scripts.set("common/packages_context.py", commonPackagesContext);
   scripts.set("common/trellis_config.py", commonTrellisConfig);
   scripts.set("common/safe_commit.py", commonSafeCommit);
+  scripts.set("common/task_materials.py", commonTaskMaterials);
 
   scripts.set("task.py", taskScript);
   scripts.set("get_context.py", getContextScript);

@@ -15,11 +15,7 @@ Load project context and force-read `.trellis/spec/spec.md`.
 
 - **No active task**:
   - Trivial edit or quick question → help directly.
-  - Matches a `paused` task → offer to resume via `{{PYTHON_CMD}} ./.trellis/scripts/task.py start <name>`.
+  - Matches a `paused` task → offer to resume via `{{PYTHON_CMD}} ./.trellis/scripts/task.py start <name>`, then hand off to `trellis-continue`.
   - Non-trivial feature / refactor / investigation → suggest creating a Trellis task; once agreed, use `trellis-interview` to converge `prd.md`.
-- **`planning`**:
-  - Use `trellis-interview` to converge `prd.md` only (no technical design or code).
-  - Run `{{PYTHON_CMD}} ./.trellis/scripts/task.py start <name>` only after the user confirms `prd.md`.
-- **`in_progress`**:
-  - Read existing files in `.trellis/tasks/<task>/` (`prd.md`, `research/*.md`, `plan.md`, `progress.md`).
-  - Follow the user's lead with `trellis-explore`, `trellis-research`, `trellis-plan`, `trellis-bug-fix`, `trellis-code-review`, or `trellis-finish-work`.
+- **Active task already bound (`planning` or `in_progress`)**:
+  - Hand off task restoration to `trellis-continue` and **reuse the `get_context.py` output from this turn** (do not re-run `get_context.py` unless the active task binding changes, and do not read all `research/`, `refs/`, or `learnings/` files by default).

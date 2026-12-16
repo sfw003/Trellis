@@ -3,8 +3,9 @@
 Get Session Context for AI Agent.
 
 Usage:
-    python3 get_context.py           Output context in text format
-    python3 get_context.py --json    Output context in JSON format
+    python3 get_context.py                  Output context in text format
+    python3 get_context.py --json           Output context in JSON format
+    python3 get_context.py --all-materials  Expand all task material summaries
 """
 
 from __future__ import annotations

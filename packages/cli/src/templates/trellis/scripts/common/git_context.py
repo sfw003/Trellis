@@ -52,6 +52,11 @@ def main() -> None:
         default="default",
         help="Output mode: default (full context) or packages (package info only)",
     )
+    parser.add_argument(
+        "--all-materials",
+        action="store_true",
+        help="List all task material entries without the 30-item limit (summaries only)",
+    )
 
     args = parser.parse_args()
 
@@ -62,9 +67,9 @@ def main() -> None:
             print(get_context_packages_text())
     else:
         if args.json:
-            output_json()
+            output_json(all_materials=args.all_materials)
         else:
-            output_text()
+            output_text(all_materials=args.all_materials)
 
 
 if __name__ == "__main__":

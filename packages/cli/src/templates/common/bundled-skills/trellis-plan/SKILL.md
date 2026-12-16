@@ -37,7 +37,7 @@ metadata:
 ### 1. 代码事实与规范前置核对
 
 1. **主动前置 `trellis-explore`**：进入 `L2 / L3` 方案前，若尚未掌握目标调用链、可复用基建与快测命令，默认先调用 `trellis-explore` 只读查实，严禁脑补路径或在主线程连续翻十几个文件。极小 `L1` 修补才直接局部检索。
-2. **核对规范与任务上下文**：读取 `.trellis/spec/spec.md`（如有）、`AGENTS.md` 硬约束，以及当前活跃任务目录下的 `prd.md` 和 `research/*.md`（如有）；并运行 `PREFS get trellis-plan --host <宿主>`，偏好设置优先于默认做法，读取失败按默认继续。
+2. **核对规范与任务上下文**：读取 `.trellis/spec/spec.md`（如有）、`AGENTS.md` 硬约束，以及当前活跃任务目录下的核心文档（`prd.md`、`progress.md`），并按 `get_context.py` 摘要按需读取相关 `research/*.md`（如有）；并运行 `PREFS get trellis-plan --host <宿主>`，偏好设置优先于默认做法，读取失败按默认继续。
 3. **开工快检与开发约定**：运行 `git fetch --quiet` 与 `git status -sb`，仅在分支或工作区异常时一句话提醒。仓库存在 `dev-skills` 开发约定时，将静态、快测、门禁、禁改、重构建与文件上限直接带入方案与派发契约。
 
 ### 2. 用平实语言讲清方案（L2 / L3）

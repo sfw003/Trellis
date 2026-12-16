@@ -238,9 +238,9 @@ export function resolvePlaceholdersNeutral(
 /** Skill description registry — maps template name to auto-trigger description. */
 const SKILL_DESCRIPTIONS: Record<string, string> = {
   start:
-    "Initializes a Trellis session by running get_context.py and force-reading .trellis/spec/spec.md. Checks active and paused tasks, suggests creating a Trellis task for non-trivial requests, and routes to trellis-interview or development skills. Use at the start of any non-trivial coding request or new session.",
+    "Initializes a Trellis session by running get_context.py and force-reading .trellis/spec/spec.md. Delegates bound task restoration to trellis-continue, suggests creating a Trellis task for non-trivial requests, and routes to trellis-interview or development skills. Use at the start of any non-trivial coding request or new session.",
   continue:
-    "Resumes work on the current or a paused Trellis task. Runs get_context.py, reads .trellis/spec/spec.md and existing task docs (prd.md, research/, plan.md, progress.md), and restores context quickly. Use when returning to an in-progress or paused task.",
+    "Resumes work on the current or a paused Trellis task. Reads .trellis/spec/spec.md and existing core docs (prd.md, plan.md, progress.md) by default, and loads research/, refs/, and learnings/ on demand using get_context.py summaries. Use when returning to an in-progress or paused task.",
   "finish-work":
     "Wraps up or pauses the current Trellis task: either verifies git status, runs task.py finish + archive to complete it, or writes a concise progress.md handoff and runs task.py pause. Use when done coding, archiving, or pausing a task for later.",
 };

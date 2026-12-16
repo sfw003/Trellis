@@ -25,6 +25,11 @@ from .active_task import resolve_context_key
 from .config import get_git_packages
 from .git import run_git
 from .packages_context import get_packages_section
+from .task_materials import (
+    DEFAULT_MATERIALS_LIMIT,
+    format_task_materials_lines,
+    scan_task_materials,
+)
 from .tasks import iter_active_tasks, load_task, get_all_statuses, children_progress
 from .paths import (
     DIR_SCRIPTS,
@@ -491,11 +496,38 @@ def get_update_hint(repo_root: Path, context_key: str | None = None) -> str | No
 # JSON Output
 # =============================================================================
 
-def get_context_json(repo_root: Path | None = None) -> dict:
+def _build_current_task_context(
+    repo_root: Path,
+    all_materials: bool = False,
+) -> dict | None:
+    """Resolve the bound task once and scan its coreDocs and materials."""
+    current_task = get_current_task(repo_root)
+    if not current_task:
+        return None
+    current_task_dir = repo_root / current_task
+    if not current_task_dir.is_dir():
+        return None
+
+    ct = load_task(current_task_dir)
+    limit = None if all_materials else DEFAULT_MATERIALS_LIMIT
+    scanned = scan_task_materials(current_task_dir, limit=limit)
+    return {
+        "path": current_task,
+        "status": ct.status if ct else "unknown",
+        "coreDocs": scanned["coreDocs"],
+        "materials": scanned["materials"],
+    }
+
+
+def get_context_json(
+    repo_root: Path | None = None,
+    all_materials: bool = False,
+) -> dict:
     """Get context as a dictionary.
 
     Args:
         repo_root: Repository root path. Defaults to auto-detected.
+        all_materials: When True, list all material items without the 30-item cap.
 
     Returns:
         Context dictionary.
@@ -529,6 +561,12 @@ def get_context_json(repo_root: Path | None = None) -> dict:
         for t in iter_active_tasks(tasks_dir)
     ]
 
+    # Current task (single dynamic scan)
+    current_task_payload = _build_current_task_context(
+        repo_root,
+        all_materials=all_materials,
+    )
+
     # Package git repos (independent sub-repositories)
     pkg_git_info = _collect_package_git_info(
         repo_root,
@@ -544,6 +582,7 @@ def get_context_json(repo_root: Path | None = None) -> dict:
             "uncommittedChanges": root_git_info["uncommittedChanges"],
             "recentCommits": root_git_info["recentCommits"],
         },
+        "currentTask": current_task_payload,
         "tasks": {
             "active": tasks,
             "directory": f"{DIR_WORKFLOW}/{DIR_TASKS}",
@@ -561,13 +600,17 @@ def get_context_json(repo_root: Path | None = None) -> dict:
     return result
 
 
-def output_json(repo_root: Path | None = None) -> None:
+def output_json(
+    repo_root: Path | None = None,
+    all_materials: bool = False,
+) -> None:
     """Output context in JSON format.
 
     Args:
         repo_root: Repository root path. Defaults to auto-detected.
+        all_materials: When True, list all material items without the 30-item cap.
     """
-    context = get_context_json(repo_root)
+    context = get_context_json(repo_root, all_materials=all_materials)
     print(json.dumps(context, indent=2, ensure_ascii=False))
 
 
@@ -575,11 +618,15 @@ def output_json(repo_root: Path | None = None) -> None:
 # Text Output
 # =============================================================================
 
-def get_context_text(repo_root: Path | None = None) -> str:
+def get_context_text(
+    repo_root: Path | None = None,
+    all_materials: bool = False,
+) -> str:
     """Get context as formatted text.
 
     Args:
         repo_root: Repository root path. Defaults to auto-detected.
+        all_materials: When True, list all material items without the 30-item cap.
 
     Returns:
         Formatted text output.
@@ -625,11 +672,15 @@ def get_context_text(repo_root: Path | None = None) -> str:
             if ct.description:
                 lines.append(f"Description: {ct.description}")
 
-        # Check for prd.md
-        prd_file = current_task_dir / "prd.md"
-        if prd_file.is_file():
-            lines.append("")
-            lines.append("[!] This task has prd.md - read it for task details")
+        if current_task_dir.is_dir():
+            limit = None if all_materials else DEFAULT_MATERIALS_LIMIT
+            scanned = scan_task_materials(current_task_dir, limit=limit)
+            material_lines = format_task_materials_lines(
+                scanned["coreDocs"],
+                scanned["materials"],
+            )
+            if material_lines:
+                lines.extend(material_lines)
     else:
         lines.append("(none)")
     lines.append("")
@@ -836,11 +887,15 @@ def get_context_text_record(repo_root: Path | None = None) -> str:
     return "\n".join(lines)
 
 
-def output_text(repo_root: Path | None = None) -> None:
+def output_text(
+    repo_root: Path | None = None,
+    all_materials: bool = False,
+) -> None:
     """Output context in text format.
 
     Args:
         repo_root: Repository root path. Defaults to auto-detected.
+        all_materials: When True, list all material items without the 30-item cap.
     """
     if repo_root is None:
         repo_root = get_repo_root()
@@ -848,4 +903,4 @@ def output_text(repo_root: Path | None = None) -> None:
     if update_hint:
         print(update_hint)
         print("")
-    print(get_context_text(repo_root))
+    print(get_context_text(repo_root, all_materials=all_materials))
